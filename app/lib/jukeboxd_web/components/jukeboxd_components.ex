@@ -60,6 +60,63 @@ defmodule JukeboxdWeb.JukeboxdComponents do
   # largura (0 a 20) da parte pintada da estrela de posição i
   defp fill(value, i), do: max(0, min(1, value - i)) * 20
 
+  @doc """
+  Escolha da nota: 10 radios (0,5 a 5), cada um com meia estrela.
+  Funciona sem JavaScript; o CSS pinta as estrelas até a marcada.
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :value, :any, default: nil, doc: "nota atual (número, texto ou nil)"
+  attr :required, :boolean, default: false
+  attr :error_id, :string, default: nil, doc: "id da mensagem de erro, se houver"
+
+  def rating_input(assigns) do
+    assigns = assign(assigns, :options, Enum.map(1..10, &(&1 / 2)))
+
+    ~H"""
+    <fieldset
+      class="rating-input"
+      aria-describedby={@error_id}
+    >
+      <legend class="visually-hidden">Nota de 0,5 a 5 estrelas</legend>
+      <%= for {v, i} <- Enum.with_index(@options, 1) do %>
+        <input
+          type="radio"
+          id={"#{@id}-#{i}"}
+          name={@name}
+          value={v}
+          checked={selected?(@value, v)}
+          required={@required}
+          aria-invalid={@error_id && "true"}
+          aria-describedby={@error_id}
+        />
+        <label for={"#{@id}-#{i}"} class={if rem(i, 2) == 1, do: "is-left", else: "is-right"}>
+          <span class="visually-hidden">{format_rating(v)} de 5 estrelas</span>
+          <%!-- metade esquerda (viewBox 0 0 10 20) ou direita (10 0 10 20) da estrela --%>
+          <svg
+            viewBox={if rem(i, 2) == 1, do: "0 0 10 20", else: "10 0 10 20"}
+            aria-hidden="true"
+          >
+            <path
+              d="M10 1.5l2.6 5.4 5.9.7-4.3 4.1 1.1 5.9L10 14.8l-5.3 2.8 1.1-5.9L1.5 7.6l5.9-.7z"
+              fill="currentColor"
+            />
+          </svg>
+        </label>
+      <% end %>
+    </fieldset>
+    """
+  end
+
+  defp selected?(value, _v) when is_list(value) or is_map(value), do: false
+
+  defp selected?(value, v) do
+    case Float.parse("#{value}") do
+      {number, _rest} -> number == v
+      :error -> false
+    end
+  end
+
   @doc "Capa com título e artista (o álbum vem com o artista carregado)."
   attr :album, :map, required: true
 
@@ -83,6 +140,7 @@ defmodule JukeboxdWeb.JukeboxdComponents do
   @doc "Resenha no formato `%{review, user, album, artist, rating}`; a nota pode ser nil."
   attr :item, :map, required: true
   attr :show_album, :boolean, default: false
+  slot :actions, doc: "botões da resenha (editar, apagar), mostrados só ao autor"
 
   def review(assigns) do
     ~H"""
@@ -104,6 +162,7 @@ defmodule JukeboxdWeb.JukeboxdComponents do
           em <a href={~p"/albums/#{@item.album.id}"}>{@item.album.title}</a> · {@item.artist.name}
         </p>
         <p class="review__body">{@item.review.body}</p>
+        <div :if={@actions != []} class="review__actions">{render_slot(@actions)}</div>
       </div>
     </article>
     """

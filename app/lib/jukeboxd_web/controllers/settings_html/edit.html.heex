@@ -1,0 +1,40 @@
+<Layouts.app flash={@flash} current_user={@current_user}>
+  <div class="container">
+    <section class="form-page">
+      <p class="detail-head__kind">Conta</p>
+      <h1>Editar perfil</h1>
+      <p class="form-page__sub">Seu e-mail e sua senha não mudam por aqui.</p>
+
+      <.form for={@form} action={~p"/settings"} method="put">
+        <.input field={@form[:name]} label="Nome" required autocomplete="name" maxlength="60" />
+        <.input
+          field={@form[:handle]}
+          label="Nome de usuário"
+          hint="De 3 a 20 letras, números, . ou _"
+          required
+          autocomplete="username"
+          maxlength="21"
+        />
+        <.input
+          field={@form[:bio]}
+          type="textarea"
+          label="Bio"
+          maxlength="300"
+          rows="3"
+        />
+        <.input
+          field={@form[:avatar_url]}
+          type="url"
+          label="Foto (endereço da imagem)"
+          hint="Começa com http:// ou https://"
+          placeholder="https://"
+          maxlength="255"
+        />
+        <div class="form-actions">
+          <button class="btn btn--primary" type="submit">Salvar</button>
+          <a class="btn btn--ghost" href={~p"/@#{@current_user.handle}"}>Cancelar</a>
+        </div>
+      </.form>
+    </section>
+  </div>
+</Layouts.app>

@@ -33,4 +33,23 @@ defmodule JukeboxdWeb.Router do
     get "/login", SessionController, :new
     post "/login", SessionController, :create
   end
+
+  # rotas que exigem login
+  scope "/", JukeboxdWeb do
+    pipe_through [:browser, :require_login]
+
+    get "/settings", SettingsController, :edit
+    put "/settings", SettingsController, :update
+    put "/albums/:album_id/rating", RatingController, :update
+    delete "/albums/:album_id/rating", RatingController, :delete
+    get "/albums/:album_id/reviews/new", ReviewController, :new
+    post "/albums/:album_id/reviews", ReviewController, :create
+    get "/reviews/:id/edit", ReviewController, :edit
+    put "/reviews/:id", ReviewController, :update
+    delete "/reviews/:id", ReviewController, :delete
+    put "/albums/:album_id/favorite", FavoriteController, :update
+    delete "/albums/:album_id/favorite", FavoriteController, :delete
+    post "/albums/:album_id/diary", DiaryController, :create
+    delete "/diary/:id", DiaryController, :delete
+  end
 end

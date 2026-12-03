@@ -32,5 +32,6 @@ defmodule Jukeboxd.Library.DiaryEntry do
       else: put_change(changeset, :listened_on, today())
   end
 
-  defp today, do: NaiveDateTime.to_date(NaiveDateTime.local_now())
+  @doc "Data de hoje no servidor, usada como padrão e como limite."
+  def today, do: NaiveDateTime.to_date(NaiveDateTime.local_now())
 end

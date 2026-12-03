@@ -30,6 +30,61 @@
             <strong>{length(@reviews)}</strong>resenhas
           </div>
         </div>
+
+        <div :if={@current_user} class="detail-head__actions">
+          <.form
+            for={%{}}
+            action={~p"/albums/#{@album.id}/rating"}
+            method="put"
+            class="rate-box"
+          >
+            <span class="rate-box__label">Sua nota:</span>
+            <.rating_input id="rating" name="rating" value={@my_rating} required />
+            <button class="btn btn--primary btn--sm" type="submit">Salvar nota</button>
+          </.form>
+          <.form
+            :if={@my_rating}
+            for={%{}}
+            action={~p"/albums/#{@album.id}/rating"}
+            method="delete"
+          >
+            <button class="btn btn--ghost btn--sm" type="submit">Remover nota</button>
+          </.form>
+          <.form
+            for={%{}}
+            action={~p"/albums/#{@album.id}/favorite"}
+            method={if @favorite?, do: "delete", else: "put"}
+          >
+            <button class="btn btn--sm" type="submit" aria-pressed={to_string(@favorite?)}>
+              {if @favorite?, do: "Remover dos favoritos", else: "Favoritar"}
+            </button>
+          </.form>
+        </div>
+        <p :if={!@current_user} class="detail-head__actions">
+          <a class="btn btn--primary btn--sm" href={~p"/login"}>Entre para avaliar</a>
+        </p>
+
+        <details :if={@current_user} class="diary-form">
+          <summary>Registrar no diário</summary>
+          <.form for={%{}} as={:diary} action={~p"/albums/#{@album.id}/diary"}>
+            <div class="field">
+              <label for="diary-listened-on">Data da escuta</label>
+              <input
+                type="date"
+                id="diary-listened-on"
+                name="diary[listened_on]"
+                value={Date.to_iso8601(@today)}
+                max={Date.to_iso8601(@today)}
+                min="1900-01-01"
+              />
+            </div>
+            <div class="field">
+              <label for="diary-note">Anotação (opcional)</label>
+              <textarea id="diary-note" name="diary[note]" maxlength="1000" rows="3"></textarea>
+            </div>
+            <button class="btn btn--primary btn--sm" type="submit">Registrar escuta</button>
+          </.form>
+        </details>
       </div>
     </section>
 
@@ -55,7 +110,24 @@
           <div class="section-head">
             <h2 id="reviews-heading">Resenhas</h2>
           </div>
-          <.review :for={item <- @reviews} item={item} />
+          <div :if={@current_user && !@my_review} class="review-form">
+            <a class="btn btn--primary" href={~p"/albums/#{@album.id}/reviews/new"}>
+              Escrever resenha
+            </a>
+          </div>
+          <p :if={!@current_user} class="review-form">
+            <a class="btn btn--primary" href={~p"/login"}>Entre para avaliar</a>
+          </p>
+          <.review :for={item <- @reviews} item={item}>
+            <:actions :if={@current_user && item.user.id == @current_user.id}>
+              <a class="btn btn--ghost btn--sm" href={~p"/reviews/#{item.review.id}/edit"}>
+                Editar
+              </a>
+              <.form for={%{}} action={~p"/reviews/#{item.review.id}"} method="delete">
+                <button class="btn btn--danger btn--sm" type="submit">Apagar</button>
+              </.form>
+            </:actions>
+          </.review>
           <p :if={@reviews == []} class="empty">Ainda não há resenhas para este álbum.</p>
         </section>
       </div>

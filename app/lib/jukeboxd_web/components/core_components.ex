@@ -12,7 +12,10 @@ defmodule JukeboxdWeb.CoreComponents do
        rows pattern)
 
   def input(assigns) do
-    assigns = assign(assigns, :describedby, describedby(assigns.field, assigns.hint))
+    assigns =
+      assigns
+      |> assign(:describedby, describedby(assigns.field, assigns.hint))
+      |> update(:field, &%{&1 | value: safe_value(&1.value)})
 
     ~H"""
     <div class="field">
@@ -56,6 +59,10 @@ defmodule JukeboxdWeb.CoreComponents do
     </div>
     """
   end
+
+  # campo enviado como lista ou mapa não pode ser mostrado de volta
+  defp safe_value(value) when is_list(value) or is_non_struct_map(value), do: nil
+  defp safe_value(value), do: value
 
   defp describedby(field, hint) do
     cond do

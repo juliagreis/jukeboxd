@@ -1,0 +1,32 @@
+<.form for={@form} action={@action} method={@method} class="review-form">
+  <p :if={@form[:album_id].errors != []} class="form-error">
+    {Enum.map_join(@form[:album_id].errors, ", ", fn {msg, _opts} -> msg end)}
+  </p>
+  <.input
+    field={@form[:body]}
+    type="textarea"
+    label="Escreva sua resenha"
+    placeholder="O que você achou desse álbum?"
+    required
+    minlength="3"
+    maxlength="5000"
+    rows="6"
+  />
+  <div class="field">
+    <span class="rate-box__label">Sua nota</span>
+    <.rating_input
+      id={@form[:rating].id}
+      name={@form[:rating].name}
+      value={@form[:rating].value}
+      required
+      error_id={@form[:rating].errors != [] && "#{@form[:rating].id}-error"}
+    />
+    <span :if={@form[:rating].errors != []} class="field__error" id={"#{@form[:rating].id}-error"}>
+      {Enum.map_join(@form[:rating].errors, ", ", fn {msg, _opts} -> msg end)}
+    </span>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn--primary" type="submit">{@submit}</button>
+    <a class="btn btn--ghost" href={~p"/albums/#{@album.id}"}>Cancelar</a>
+  </div>
+</.form>

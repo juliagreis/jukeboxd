@@ -36,4 +36,51 @@ defmodule JukeboxdWeb.AlbumControllerTest do
     assert conn |> get(~p"/albums/#{Ecto.UUID.generate()}") |> html_response(404)
     assert conn |> get("/albums/%00") |> html_response(404)
   end
+
+  test "visitante vê Entre para avaliar e nenhum formulário de escrita", %{conn: conn} do
+    album = album_fixture()
+    html = conn |> get(~p"/albums/#{album.id}") |> html_response(200)
+    assert html =~ "Entre para avaliar"
+    assert html =~ ~s(href="/login")
+    refute html =~ "Salvar nota"
+    refute html =~ "Registrar escuta"
+    refute html =~ "_csrf_token"
+  end
+
+  test "quem está logado vê nota, favorito e diário", %{conn: conn} do
+    album = album_fixture()
+    user = user_fixture()
+    html = conn |> log_in(user) |> get(~p"/albums/#{album.id}") |> html_response(200)
+    assert html =~ "Salvar nota"
+    refute html =~ "Remover nota"
+    assert html =~ "Favoritar"
+    assert html =~ "Registrar escuta"
+    assert html =~ "Escrever resenha"
+    refute html =~ "Entre para avaliar"
+    assert html =~ ~s(name="_csrf_token")
+    assert length(Regex.scan(~r/type="radio"/, html)) == 10
+  end
+
+  test "mostra a nota atual, o favorito e os botões da própria resenha", %{conn: conn} do
+    album = album_fixture()
+    user = user_fixture()
+
+    {:ok, _} =
+      Reviews.create_review(user, album.id, %{"body" => "Minha opinião", "rating" => 3.5})
+
+    {:ok, _} = Jukeboxd.Library.add_favorite(user, album.id)
+
+    html = conn |> log_in(user) |> get(~p"/albums/#{album.id}") |> html_response(200)
+    assert html =~ ~r/value="3\.5"[^>]*checked/
+    assert html =~ "Remover nota"
+    assert html =~ "Remover dos favoritos"
+    assert html =~ "Editar"
+    assert html =~ "Apagar"
+    refute html =~ "Escrever resenha"
+
+    # a resenha de outra pessoa não ganha botões
+    other = user_fixture()
+    html = conn |> log_in(other) |> get(~p"/albums/#{album.id}") |> html_response(200)
+    refute html =~ "Apagar"
+  end
 end

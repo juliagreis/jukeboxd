@@ -47,4 +47,10 @@ defmodule JukeboxdWeb.UserControllerTest do
     conn = conn |> log_in(user_fixture()) |> get(~p"/register")
     assert redirected_to(conn) == ~p"/"
   end
+
+  test "campo em formato errado dá 422, sem quebrar a página", %{conn: conn} do
+    for field <- Map.keys(@params), bad <- [%{"a" => "x"}, ["x"], [%{"a" => "x"}]] do
+      assert conn |> post(~p"/register", user: %{@params | field => bad}) |> html_response(422)
+    end
+  end
 end

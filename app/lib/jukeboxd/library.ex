@@ -53,6 +53,8 @@ defmodule Jukeboxd.Library do
 
   ## Diário de escuta
 
+  def today, do: DiaryEntry.today()
+
   @doc "Registra uma escuta. O mesmo álbum pode ser registrado várias vezes (reescuta)."
   def log_entry(%User{} = user, album_id, attrs) do
     with {:ok, album} <- Catalog.fetch_album(album_id),

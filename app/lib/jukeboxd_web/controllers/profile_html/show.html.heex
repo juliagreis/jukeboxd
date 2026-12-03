@@ -17,6 +17,13 @@
           <div><strong>{@counts.lists}</strong>listas</div>
         </div>
       </div>
+      <a
+        :if={@current_user && @current_user.id == @profile.id}
+        class="btn btn--ghost btn--sm"
+        href={~p"/settings"}
+      >
+        Editar perfil
+      </a>
     </section>
 
     <nav class="tabs" aria-label="Seções do perfil">
@@ -33,18 +40,29 @@
     <div class="tab-panel is-active">
       <%= case @tab do %>
         <% "diary" -> %>
-          <a :for={row <- @items} class="diary-row" href={~p"/albums/#{row.album.id}"}>
-            <time datetime={Date.to_iso8601(row.entry.listened_on)}>
-              {format_date(row.entry.listened_on)}
-            </time>
-            <span class="cover">
-              <img src={cover_url(row.album)} alt="" referrerpolicy="no-referrer" />
-            </span>
-            <span>
-              {row.album.title} <span style="color:var(--text-muted)">— {row.artist.name}</span>
-            </span>
-            <.stars :if={row.rating} value={row.rating} />
-          </a>
+          <div :for={row <- @items} class="diary-item">
+            <a class="diary-row" href={~p"/albums/#{row.album.id}"}>
+              <time datetime={Date.to_iso8601(row.entry.listened_on)}>
+                {format_date(row.entry.listened_on)}
+              </time>
+              <span class="cover">
+                <img src={cover_url(row.album)} alt="" referrerpolicy="no-referrer" />
+              </span>
+              <span>
+                {row.album.title}
+                <span style="color:var(--text-muted)">— {row.artist.name}</span>
+              </span>
+              <.stars :if={row.rating} value={row.rating} />
+            </a>
+            <.form
+              :if={@current_user && @current_user.id == @profile.id}
+              for={%{}}
+              action={~p"/diary/#{row.entry.id}"}
+              method="delete"
+            >
+              <button class="btn btn--ghost btn--sm" type="submit">Remover</button>
+            </.form>
+          </div>
           <p :if={@items == []} class="empty">Nenhuma escuta registrada ainda.</p>
         <% "reviews" -> %>
           <.review :for={item <- @items} item={item} show_album />
