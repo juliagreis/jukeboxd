@@ -1,0 +1,25 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:home}>
+  <div class="container">
+    <section class="hero">
+      <div>
+        <p class="hero__eyebrow">seu diário musical, em um só lugar</p>
+        <h1>Cada música que você escuta merece ser lembrada.</h1>
+        <p class="lede">
+          Avalie álbuns, escreva resenhas, monte listas e acompanhe o que você anda ouvindo — tudo em um espaço feito para quem leva música a sério.
+        </p>
+        <div :if={!@current_user} class="hero__actions">
+          <a class="btn btn--primary" href={~p"/register"}>Criar conta grátis</a>
+        </div>
+      </div>
+      <div class="hero__disc">
+        <div class="disc"></div>
+        <div class="hero__sleeve">
+          <img
+            src="https://picsum.photos/seed/hero-sleeve/300/300"
+            alt="Capa de álbum em destaque"
+          />
+        </div>
+      </div>
+    </section>
+  </div>
+</Layouts.app>
