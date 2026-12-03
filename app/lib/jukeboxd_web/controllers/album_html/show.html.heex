@@ -1,0 +1,101 @@
+<Layouts.app flash={@flash} current_user={@current_user}>
+  <div class="container">
+    <section class="detail-head">
+      <div class="detail-head__cover">
+        <img
+          src={cover_url(@album)}
+          alt={"Capa do álbum #{@album.title}"}
+          referrerpolicy="no-referrer"
+        />
+      </div>
+      <div>
+        <p class="detail-head__kind">Álbum{@album.release_year && " · #{@album.release_year}"}</p>
+        <h1>{@album.title}</h1>
+        <p class="detail-head__artist">
+          por <a href={~p"/search?#{[q: @album.artist.name]}"}>{@album.artist.name}</a>
+        </p>
+        <div class="detail-head__meta">
+          <span :if={@album.genre} class="pill pill--accent">{@album.genre}</span>
+          <span :if={@album.release_year} class="pill">{@album.release_year}</span>
+          <span class="pill">{plural(length(@tracks), "faixa", "faixas")}</span>
+        </div>
+        <div class="detail-head__stats">
+          <div class="detail-head__stat">
+            <strong>{if @album.ratings_count > 0, do: format_rating(@album.rating_avg), else: "–"}</strong>nota média
+          </div>
+          <div class="detail-head__stat">
+            <strong>{@album.ratings_count}</strong>avaliações
+          </div>
+          <div class="detail-head__stat">
+            <strong>{length(@reviews)}</strong>resenhas
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="two-col" style="margin-top:44px">
+      <div>
+        <section aria-labelledby="tracks-heading">
+          <div class="section-head">
+            <h2 id="tracks-heading" style="font-size:1.2rem">Faixas</h2>
+          </div>
+          <ol :if={@tracks != []} class="tracklist">
+            <li :for={track <- @tracks}>
+              <span class="n">{String.pad_leading("#{track.position}", 2, "0")}</span>
+              <span>{track.title}</span>
+              <span class="len">{format_duration(track.length_seconds)}</span>
+            </li>
+          </ol>
+          <p :if={@tracks == []} class="empty">
+            As faixas deste álbum ainda não foram cadastradas.
+          </p>
+        </section>
+
+        <section aria-labelledby="reviews-heading" style="margin-top:46px">
+          <div class="section-head">
+            <h2 id="reviews-heading">Resenhas</h2>
+          </div>
+          <.review :for={item <- @reviews} item={item} />
+          <p :if={@reviews == []} class="empty">Ainda não há resenhas para este álbum.</p>
+        </section>
+      </div>
+
+      <aside class="side-panel">
+        <div class="card" style="padding:22px">
+          <h3 style="font-size:1rem;margin-bottom:14px">Mais de {@album.artist.name}</h3>
+          <div
+            :if={@related.more_from_artist != []}
+            class="grid-albums"
+            style="grid-template-columns:repeat(3,1fr)"
+          >
+            <a
+              :for={other <- @related.more_from_artist}
+              href={~p"/albums/#{other.id}"}
+              class="cover"
+              title={other.title}
+            >
+              <img src={cover_url(other)} alt={other.title} referrerpolicy="no-referrer" />
+            </a>
+          </div>
+          <p :if={@related.more_from_artist == []} class="empty empty--small">
+            Sem outros álbuns cadastrados.
+          </p>
+        </div>
+        <div class="card" style="padding:22px">
+          <h3 style="font-size:1rem;margin-bottom:14px">Do mesmo gênero</h3>
+          <ul :if={@related.same_genre != []} class="mini-list">
+            <li :for={other <- @related.same_genre}>
+              <a class="cover" href={~p"/albums/#{other.id}"} style="width:42px;height:42px">
+                <img src={cover_url(other)} alt="" referrerpolicy="no-referrer" />
+              </a>
+              <div class="who">{other.title}<span>{other.artist.name}</span></div>
+            </li>
+          </ul>
+          <p :if={@related.same_genre == []} class="empty empty--small">
+            Sem outros álbuns do mesmo gênero.
+          </p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</Layouts.app>

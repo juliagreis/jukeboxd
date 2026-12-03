@@ -17,6 +17,11 @@ defmodule JukeboxdWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+    get "/search", SearchController, :index
+    get "/albums/:id", AlbumController, :show
+    get "/@:handle", ProfileController, :show
+    get "/lists", ListController, :index
+    get "/lists/:id", ListController, :show
     delete "/logout", SessionController, :delete
   end
 

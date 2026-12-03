@@ -116,9 +116,9 @@ defmodule Jukeboxd.Catalog do
     "%" <> escaped <> "%"
   end
 
-  # o Postgres não aceita o caractere nulo em texto
-  defp clean(text) when is_binary(text), do: text |> String.replace("\0", "") |> String.trim()
-  defp clean(_), do: ""
+  @doc "Texto da busca limpo: sem o caractere nulo (o Postgres recusa), sem espaços nas pontas."
+  def clean(text) when is_binary(text), do: text |> String.replace("\0", "") |> String.trim()
+  def clean(_), do: ""
 
   ## Queries internas
 

@@ -1,0 +1,28 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:lists}>
+  <div class="container">
+    <section class="list-detail-head">
+      <p class="list-detail-head__eyebrow">
+        Lista · {plural(length(@list.items), "álbum", "álbuns")}
+      </p>
+      <h1>{@list.title}</h1>
+      <p :if={@list.description}>{@list.description}</p>
+      <div class="list-detail-head__by">
+        <img src={avatar_url(@list.user)} alt={@list.user.name} referrerpolicy="no-referrer" />
+        <span>
+          por
+          <a href={~p"/@#{@list.user.handle}"} style="color:var(--amber)">{@list.user.name}</a>
+        </span>
+      </div>
+    </section>
+
+    <div :if={@list.items != []} class="list-grid">
+      <div :for={{item, rank} <- Enum.with_index(@list.items, 1)} class="list-grid__item">
+        <span class="list-grid__rank">{rank}</span>
+        <.album_tile album={item.album} />
+      </div>
+    </div>
+    <p :if={@list.items == []} class="empty" style="margin-top:30px">
+      Esta lista ainda não tem álbuns.
+    </p>
+  </div>
+</Layouts.app>

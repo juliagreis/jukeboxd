@@ -4,9 +4,25 @@ defmodule JukeboxdWeb.Layouts do
 
   embed_templates "layouts/*"
 
+  attr :href, :string, required: true
+  attr :active, :boolean, default: false
+  slot :inner_block, required: true
+
+  defp nav_link(assigns) do
+    ~H"""
+    <a href={@href} class={@active && "is-active"} aria-current={@active && "page"}>
+      {render_slot(@inner_block)}
+    </a>
+    """
+  end
+
   attr :flash, :map, required: true
   attr :current_user, :any, default: nil
-  attr :active, :atom, default: nil, doc: "item do menu marcado como página atual"
+
+  attr :active, :atom,
+    default: nil,
+    doc: "item do menu marcado como página atual (:home, :search, :lists)"
+
   attr :chrome, :boolean, default: true, doc: "false nas telas de login e cadastro"
   slot :inner_block, required: true
 
@@ -23,19 +39,32 @@ defmodule JukeboxdWeb.Layouts do
           </svg>
         </button>
         <nav class="nav__links" aria-label="Navegação principal">
-          <a
-            href={~p"/"}
-            class={@active == :home && "is-active"}
-            aria-current={@active == :home && "page"}
-          >
-            Início
-          </a>
+          <.nav_link href={~p"/"} active={@active == :home}>Início</.nav_link>
+          <.nav_link href={~p"/search"} active={@active == :search}>Buscar</.nav_link>
+          <.nav_link href={~p"/lists"} active={@active == :lists}>Listas</.nav_link>
         </nav>
+        <form class="nav__search" role="search" action={~p"/search"} method="get">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
+            <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" />
+            <path d="M11 11l3 3" stroke="currentColor" stroke-linecap="round" />
+          </svg>
+          <input
+            type="search"
+            name="q"
+            placeholder="Buscar músicas, álbuns, artistas…"
+            aria-label="Buscar"
+          />
+        </form>
         <div class="nav__actions">
           <%= if @current_user do %>
-            <span class="nav__avatar" title={@current_user.name}>
+            <a
+              class="nav__avatar"
+              href={~p"/@#{@current_user.handle}"}
+              aria-label="Meu perfil"
+              title={@current_user.name}
+            >
               {String.first(@current_user.name)}
-            </span>
+            </a>
             <.form for={%{}} action={~p"/logout"} method="delete">
               <button class="btn btn--ghost btn--sm" type="submit">Sair</button>
             </.form>
@@ -55,6 +84,8 @@ defmodule JukeboxdWeb.Layouts do
         <span>© 2026 Jukeboxd.</span>
         <nav aria-label="Links do rodapé">
           <a href={~p"/"}>Início</a>
+          <a href={~p"/search"}>Buscar</a>
+          <a href={~p"/lists"}>Listas</a>
           <a :if={!@current_user} href={~p"/login"}>Entrar</a>
         </nav>
       </div>

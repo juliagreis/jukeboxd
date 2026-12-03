@@ -1,0 +1,162 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:search}>
+  <div class="container">
+    <div class="search-head">
+      <h1>Encontre sua próxima música favorita</h1>
+      <form class="search-bar" role="search" action={~p"/search"} method="get">
+        <svg width="18" height="18" viewBox="0 0 15 15" fill="none" aria-hidden="true">
+          <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" />
+          <path d="M11 11l3 3" stroke="currentColor" stroke-linecap="round" />
+        </svg>
+        <input
+          type="search"
+          name="q"
+          value={@q}
+          placeholder="Digite um álbum, artista, música ou usuário…"
+          aria-label="Termo de busca"
+        />
+        <input :if={@tab != "albums"} type="hidden" name="tab" value={@tab} />
+        <input :if={@genre != ""} type="hidden" name="genre" value={@genre} />
+        <input :if={@sort != "relevance"} type="hidden" name="sort" value={@sort} />
+        <button class="btn btn--primary btn--sm" type="submit">Buscar</button>
+      </form>
+    </div>
+
+    <div class="two-col" style="margin-top:8px">
+      <div>
+        <nav class="search-tabs" aria-label="Tipo de resultado">
+          <a
+            :for={{tab, label} <- tabs()}
+            href={search_path(assigns, tab: tab)}
+            class={@tab == tab && "is-active"}
+            aria-current={@tab == tab && "true"}
+          >
+            {label}
+          </a>
+        </nav>
+
+        <div id="results">
+          <%= if @results == [] do %>
+            <div class="card empty-card">
+              Nenhum resultado em {tab_label(@tab)} para essa busca. Tente outro termo{if @tab ==
+                                                                                            "albums",
+                                                                                          do:
+                                                                                            " ou remova os filtros"}.
+            </div>
+          <% else %>
+            <%= for item <- @results do %>
+              <%= case @tab do %>
+                <% "albums" -> %>
+                  <a class="result-row is-album" href={~p"/albums/#{item.id}"}>
+                    <div class="cover">
+                      <img src={cover_url(item)} alt="" referrerpolicy="no-referrer" />
+                    </div>
+                    <div>
+                      <div class="result-row__title">{item.title}</div>
+                      <div class="result-row__meta">
+                        {meta([item.artist.name, item.release_year, item.genre])} ·
+                        <%= if item.ratings_count > 0 do %>
+                          <.stars value={item.rating_avg} />
+                          <span style="margin-left:4px">{format_rating(item.rating_avg)}</span>
+                        <% else %>
+                          sem avaliações
+                        <% end %>
+                      </div>
+                    </div>
+                    <span class="pill">Álbum</span>
+                  </a>
+                <% "songs" -> %>
+                  <a class="result-row is-song" href={~p"/albums/#{item.album.id}"}>
+                    <div class="cover">
+                      <img src={cover_url(item.album)} alt="" referrerpolicy="no-referrer" />
+                    </div>
+                    <div>
+                      <div class="result-row__title">{item.title}</div>
+                      <div class="result-row__meta">
+                        {item.album.artist.name} · {item.album.title} · {format_duration(
+                          item.length_seconds
+                        )}
+                      </div>
+                    </div>
+                    <span class="pill">Música</span>
+                  </a>
+                <% "artists" -> %>
+                  <a class="result-row" href={~p"/search?#{[q: item.name]}"}>
+                    <div class="cover" style="border-radius:50%">
+                      <img src={artist_image_url(item)} alt="" referrerpolicy="no-referrer" />
+                    </div>
+                    <div>
+                      <div class="result-row__title">{item.name}</div>
+                      <div class="result-row__meta">
+                        {plural(item.albums_count, "álbum", "álbuns")} no catálogo
+                      </div>
+                    </div>
+                    <span class="pill">Artista</span>
+                  </a>
+                <% "users" -> %>
+                  <a class="result-row" href={~p"/@#{item.handle}"}>
+                    <div class="cover" style="border-radius:50%">
+                      <img src={avatar_url(item)} alt="" referrerpolicy="no-referrer" />
+                    </div>
+                    <div>
+                      <div class="result-row__title">{item.name}</div>
+                      <div class="result-row__meta">@{item.handle}</div>
+                    </div>
+                    <span class="pill">Usuário</span>
+                  </a>
+                <% "lists" -> %>
+                  <a class="result-row" href={~p"/lists/#{item.id}"}>
+                    <div class="cover">
+                      <img
+                        :if={item.items != []}
+                        src={cover_url(hd(item.items).album)}
+                        alt=""
+                        referrerpolicy="no-referrer"
+                      />
+                    </div>
+                    <div>
+                      <div class="result-row__title">{item.title}</div>
+                      <div class="result-row__meta">
+                        por {item.user.name} · {plural(length(item.items), "álbum", "álbuns")}
+                      </div>
+                    </div>
+                    <span class="pill">Lista</span>
+                  </a>
+              <% end %>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+
+      <aside :if={@tab == "albums"} class="side-panel">
+        <div class="filter-rail card" style="padding:22px">
+          <div :if={@genres != []} class="filter-group">
+            <h3>Gênero</h3>
+            <div class="filter-chip-row">
+              <a
+                :for={genre <- @genres}
+                class={["chip", @genre == genre && "is-on"]}
+                href={search_path(assigns, genre: if(@genre == genre, do: "", else: genre))}
+                aria-current={@genre == genre && "true"}
+              >
+                {genre}
+              </a>
+            </div>
+          </div>
+          <div class="filter-group">
+            <h3>Ordenar por</h3>
+            <div class="filter-chip-row">
+              <a
+                :for={{sort, label} <- sorts()}
+                class={["chip", @sort == sort && "is-on"]}
+                href={search_path(assigns, sort: sort)}
+                aria-current={@sort == sort && "true"}
+              >
+                {label}
+              </a>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</Layouts.app>
