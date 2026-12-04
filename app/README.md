@@ -16,6 +16,8 @@ O projeto é feito em Elixir com Phoenix, e os dados ficam em um banco PostgreSQ
 - Perfil público e edição do próprio perfil.
 - Listas de álbuns: criar, editar, apagar, adicionar e remover álbuns. As listas de todo mundo podem ser vistas por qualquer visitante.
 - Estatísticas por ano, com base no seu diário e nas suas notas.
+- Seguir e deixar de seguir pessoas, com contadores e listas de seguidores e de quem se segue no perfil.
+- Feed com as resenhas e escutas de quem você segue, e, no início, a atividade recente e sugestões de quem seguir.
 
 ## Requisitos
 
@@ -92,6 +94,10 @@ O `mix setup` baixa as dependências, cria o banco, cria as tabelas, carrega os 
 
 Login de teste: `marina.a@jukeboxd.dev` com a senha `senha123`. As seeds criam mais quatro usuários (`theo.f`, `bia.n`, `cae.r` e `sol.a`, todos com `@jukeboxd.dev` e a mesma senha).
 
+## Atualizando o projeto
+
+Depois de baixar uma versão nova, rode `mix ecto.migrate` para criar as tabelas que faltam (a de seguidores, por exemplo). As seeds só rodam em banco vazio: quem já tem o banco com os dados de exemplo não recebe os seguidores de exemplo. Para tê-los, rode `mix ecto.reset`, que apaga os dados locais e recria tudo.
+
 ## Testes
 
 ```bash
@@ -118,6 +124,7 @@ app/
     accounts.ex         usuários, cadastro e login
     catalog.ex          artistas, álbuns, faixas e buscas
     reviews.ex          notas e resenhas
+    social.ex           seguidores, sugestões e feed
     library.ex          favoritos e diário
     lists.ex            listas de álbuns
     stats.ex            estatísticas do ano
@@ -145,7 +152,6 @@ Os controllers só leem os parâmetros, chamam as regras em `lib/jukeboxd` e mos
 
 Ainda não existem:
 
-- seguidores e o feed de atividade dos amigos;
 - recomendações personalizadas;
 - catálogo vindo do MusicBrainz (hoje o catálogo vem das seeds);
 - nota em músicas (a nota é só por álbum);

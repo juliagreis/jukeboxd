@@ -264,7 +264,7 @@ p{ margin: 0; }
   gap: 16px; margin-bottom: 18px;
 }
 .section-head h2{ font-size: 1.5rem; }
-.section-head a{ font-size: .85rem; color: var(--text-muted); }
+.section-head a{ font-size: .85rem; color: var(--text-muted); white-space: nowrap; }
 .section-head a:hover{ color: var(--amber); }
 
 /* --------------------------------------------------------------------------

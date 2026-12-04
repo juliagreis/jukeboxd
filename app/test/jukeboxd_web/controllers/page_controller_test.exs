@@ -44,4 +44,41 @@ defmodule JukeboxdWeb.PageControllerTest do
     refute html =~ "<script>x"
     refute html =~ user.email
   end
+
+  test "visitante não vê atividade nem sugestões nem o item Feed", %{conn: conn} do
+    html = conn |> get(~p"/") |> html_response(200)
+    refute html =~ "Atividade de quem você segue"
+    refute html =~ "Quem seguir"
+    refute html =~ ~s(href="/feed")
+  end
+
+  test "logado sem seguir ninguém vê estados vazios e sugestões", %{conn: conn} do
+    user = user_fixture()
+    outra = user_fixture(%{"name" => "Sugerida Sol"})
+    html = conn |> log_in(user) |> get(~p"/") |> html_response(200)
+    assert html =~ "Atividade de quem você segue"
+    assert html =~ "Nenhuma atividade por enquanto."
+    assert html =~ "Quem seguir"
+    assert html =~ "Sugerida Sol"
+    assert html =~ ~s(action="/@#{outra.handle}/follow")
+    assert html =~ ~s(href="/feed")
+    refute html =~ user.email
+  end
+
+  test "logado vê atividade de quem segue (até 5) e some quem já segue das sugestões", %{
+    conn: conn
+  } do
+    user = user_fixture()
+    amiga = user_fixture(%{"name" => "Amiga Lia"})
+    album = album_fixture(%{title: "Disco Atividade"})
+    {:ok, _} = Jukeboxd.Social.follow(user, amiga.handle)
+    for _ <- 1..7, do: {:ok, _} = Jukeboxd.Library.log_entry(amiga, album.id, %{})
+
+    html = conn |> log_in(user) |> get(~p"/") |> html_response(200)
+    assert html =~ "Disco Atividade"
+    assert html =~ "ver tudo"
+    assert length(String.split(html, "escutou")) - 1 == 5
+    assert html =~ "Você já segue todo mundo por aqui."
+    refute html =~ ~s(action="/@#{amiga.handle}/follow")
+  end
 end

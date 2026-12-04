@@ -38,6 +38,9 @@ defmodule JukeboxdWeb.Router do
     post "/albums/:album_id/list-items", ListItemController, :create
     delete "/lists/:list_id/items/:album_id", ListItemController, :delete
     get "/stats", StatsController, :index
+    get "/feed", FeedController, :index
+    put "/@:handle/follow", FollowController, :update
+    delete "/@:handle/follow", FollowController, :delete
   end
 
   scope "/", JukeboxdWeb do
@@ -47,6 +50,8 @@ defmodule JukeboxdWeb.Router do
     get "/search", SearchController, :index
     get "/albums/:id", AlbumController, :show
     get "/@:handle", ProfileController, :show
+    get "/@:handle/followers", ProfileController, :followers
+    get "/@:handle/following", ProfileController, :following
     get "/lists", ListController, :index
     get "/lists/:id", ListController, :show
     delete "/logout", SessionController, :delete

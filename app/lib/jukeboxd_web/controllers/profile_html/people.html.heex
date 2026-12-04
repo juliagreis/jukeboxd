@@ -1,0 +1,28 @@
+<Layouts.app flash={@flash} current_user={@current_user}>
+  <div class="container">
+    <div class="list-toolbar">
+      <div>
+        <h1 style="font-size:2rem;font-style:italic">{@heading}</h1>
+        <p style="color:var(--text-muted);margin-top:6px">
+          <a href={~p"/@#{@profile.handle}"}>{@profile.name} (@{@profile.handle})</a>
+        </p>
+      </div>
+    </div>
+
+    <ul :if={@people != []} class="mini-list">
+      <li :for={person <- @people}>
+        <a
+          class="cover"
+          href={~p"/@#{person.handle}"}
+          style="width:42px;height:42px;border-radius:50%"
+        >
+          <img src={avatar_url(person)} alt="" referrerpolicy="no-referrer" />
+        </a>
+        <div class="who">
+          <a href={~p"/@#{person.handle}"}>{person.name}</a><span>@{person.handle}</span>
+        </div>
+      </li>
+    </ul>
+    <p :if={@people == []} class="empty">{@empty}</p>
+  </div>
+</Layouts.app>

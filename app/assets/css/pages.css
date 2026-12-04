@@ -84,7 +84,8 @@
 .mini-list{ display: flex; flex-direction: column; gap: 12px; }
 .mini-list li{ display: flex; align-items: center; gap: 12px; }
 .mini-list .cover{ width: 42px; height: 42px; border-radius: var(--radius-s); }
-.mini-list .who{ font-size: .85rem; }
+.mini-list .who{ font-size: .85rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mini-list form{ flex-shrink: 0; }
 .mini-list .who span{ display: block; color: var(--text-faint); font-size: .74rem; }
 
 /* ==========================================================================
@@ -232,8 +233,9 @@ a.chip:hover{ color: var(--text); }
 .profile-head h1{ font-size: 1.9rem; }
 .profile-head__handle{ color: var(--text-muted); font-size: .9rem; margin-top: 2px; }
 .profile-head__bio{ margin-top: 12px; color: var(--text); font-size: .93rem; max-width: 54ch; }
-.profile-head__stats{ display: flex; gap: 26px; margin-top: 16px; }
-.profile-head__stats div{ font-size: .8rem; color: var(--text-muted); }
+.profile-head__stats{ display: flex; flex-wrap: wrap; gap: 14px 26px; margin-top: 16px; }
+.profile-head__stats div, .profile-head__stats a{ font-size: .8rem; color: var(--text-muted); }
+.profile-head__stats a:hover{ color: var(--text); }
 .profile-head__stats strong{ display: block; color: var(--text); font-family: var(--font-display); font-size: 1.3rem; }
 
 .tabs{ display: flex; gap: 4px; margin: 28px 0 26px; border-bottom: 1px solid var(--border-soft); overflow-x: auto; }

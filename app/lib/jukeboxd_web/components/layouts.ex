@@ -21,7 +21,7 @@ defmodule JukeboxdWeb.Layouts do
 
   attr :active, :atom,
     default: nil,
-    doc: "item do menu marcado como página atual (:home, :search, :lists, :stats)"
+    doc: "item do menu marcado como página atual (:home, :feed, :search, :lists, :stats)"
 
   attr :chrome, :boolean, default: true, doc: "false nas telas de login e cadastro"
   slot :inner_block, required: true
@@ -40,6 +40,9 @@ defmodule JukeboxdWeb.Layouts do
         </button>
         <nav class="nav__links" aria-label="Navegação principal">
           <.nav_link href={~p"/"} active={@active == :home}>Início</.nav_link>
+          <.nav_link :if={@current_user} href={~p"/feed"} active={@active == :feed}>
+            Feed
+          </.nav_link>
           <.nav_link href={~p"/search"} active={@active == :search}>Buscar</.nav_link>
           <.nav_link href={~p"/lists"} active={@active == :lists}>Listas</.nav_link>
           <.nav_link :if={@current_user} href={~p"/stats"} active={@active == :stats}>
@@ -87,6 +90,7 @@ defmodule JukeboxdWeb.Layouts do
         <span>© 2026 Jukeboxd.</span>
         <nav aria-label="Links do rodapé">
           <a href={~p"/"}>Início</a>
+          <a :if={@current_user} href={~p"/feed"}>Feed</a>
           <a href={~p"/search"}>Buscar</a>
           <a href={~p"/lists"}>Listas</a>
           <a :if={@current_user} href={~p"/stats"}>Estatísticas</a>

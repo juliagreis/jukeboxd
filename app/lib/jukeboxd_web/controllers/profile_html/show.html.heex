@@ -15,11 +15,30 @@
           <div><strong>{@counts.reviews}</strong>resenhas</div>
           <div><strong>{@counts.favorites}</strong>favoritos</div>
           <div><strong>{@counts.lists}</strong>listas</div>
+          <a href={~p"/@#{@profile.handle}/followers"}>
+            <strong>{@social.followers}</strong>seguidores
+          </a>
+          <a href={~p"/@#{@profile.handle}/following"}>
+            <strong>{@social.following}</strong>seguindo
+          </a>
         </div>
       </div>
-      <div :if={@current_user && @current_user.id == @profile.id} class="profile-head__actions">
-        <a class="btn btn--ghost btn--sm" href={~p"/stats"}>Ver estatísticas</a>
-        <a class="btn btn--ghost btn--sm" href={~p"/settings"}>Editar perfil</a>
+      <div class="profile-head__actions">
+        <%= cond do %>
+          <% @current_user && @current_user.id == @profile.id -> %>
+            <a class="btn btn--ghost btn--sm" href={~p"/stats"}>Ver estatísticas</a>
+            <a class="btn btn--ghost btn--sm" href={~p"/settings"}>Editar perfil</a>
+          <% @current_user && @following -> %>
+            <.form for={%{}} action={~p"/@#{@profile.handle}/follow"} method="delete">
+              <button class="btn btn--ghost btn--sm" type="submit">Deixar de seguir</button>
+            </.form>
+          <% @current_user -> %>
+            <.form for={%{}} action={~p"/@#{@profile.handle}/follow"} method="put">
+              <button class="btn btn--primary btn--sm" type="submit">Seguir</button>
+            </.form>
+          <% true -> %>
+            <a class="btn btn--ghost btn--sm" href={~p"/login"}>Entre para seguir</a>
+        <% end %>
       </div>
     </section>
 

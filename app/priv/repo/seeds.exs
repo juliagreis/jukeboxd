@@ -8,7 +8,7 @@
 #   marina.a@jukeboxd.dev  theo.f@jukeboxd.dev  bia.n@jukeboxd.dev
 #   cae.r@jukeboxd.dev     sol.a@jukeboxd.dev
 
-alias Jukeboxd.{Accounts, Library, Lists, Repo, Reviews}
+alias Jukeboxd.{Accounts, Library, Lists, Repo, Reviews, Social}
 alias Jukeboxd.Catalog.{Album, Artist, Track}
 
 if Repo.aggregate(Artist, :count) > 0 do
@@ -215,6 +215,27 @@ else
       for key <- album_keys do
         {:ok, _} = Lists.add_album(users[user_key], list.id, albums[key].id)
       end
+    end
+
+    ## Seguidores e escutas de quem a Marina segue -------------------------------
+    for {days_ago, user_key, key} <- [{1, :theo, :latao}, {3, :bia, :mare}, {4, :sol, :neon}] do
+      {:ok, _} =
+        Library.log_entry(users[user_key], albums[key].id, %{
+          "listened_on" => Date.to_iso8601(Date.add(today, -days_ago))
+        })
+    end
+
+    for {follower, followed} <- [
+          {:marina, :theo},
+          {:marina, :bia},
+          {:marina, :sol},
+          {:theo, :marina},
+          {:bia, :marina},
+          {:cae, :marina},
+          {:cae, :theo},
+          {:sol, :bia}
+        ] do
+      {:ok, _} = Social.follow(users[follower], users[followed].handle)
     end
 
     IO.puts("""

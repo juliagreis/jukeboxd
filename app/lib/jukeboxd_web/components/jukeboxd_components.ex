@@ -168,6 +168,39 @@ defmodule JukeboxdWeb.JukeboxdComponents do
     """
   end
 
+  @doc "Itens do feed de `Jukeboxd.Social.feed/2`: resenha ou escuta de quem se segue."
+  attr :items, :list, required: true
+
+  def activity_list(assigns) do
+    ~H"""
+    <ul class="feed">
+      <li :for={item <- @items} class="feed-item">
+        <div class="feed-item__cover">
+          <a tabindex="-1" aria-hidden="true" href={~p"/@#{item.user.handle}"}>
+            <img src={avatar_url(item.user)} alt="" referrerpolicy="no-referrer" />
+          </a>
+        </div>
+        <div>
+          <div class="feed-item__head">
+            <a href={~p"/@#{item.user.handle}"}><strong>{item.user.name}</strong></a>
+            <span>
+              {if item.kind == :review, do: "escreveu uma resenha de", else: "escutou"}
+              <a href={~p"/albums/#{item.album.id}"}>{item.album.title}</a>
+            </span>
+            <.stars :if={item.rating} value={item.rating} />
+          </div>
+          <div :if={item.body} class="feed-item__body">“{item.body}”</div>
+          <div class="feed-item__meta">
+            <time datetime={Date.to_iso8601(DateTime.to_date(item.at))}>
+              {format_date(item.at)}
+            </time>
+          </div>
+        </div>
+      </li>
+    </ul>
+    """
+  end
+
   @doc "Cartão de lista com até quatro capas (a lista vem com dono e itens carregados)."
   attr :list, :map, required: true
   attr :show_author, :boolean, default: true
