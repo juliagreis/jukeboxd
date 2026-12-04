@@ -1,0 +1,28 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:lists}>
+  <div class="container">
+    <section class="form-page">
+      <p class="detail-head__kind">Lista</p>
+      <h1>Editar lista</h1>
+      <p class="form-page__sub">
+        <a href={~p"/lists/#{@list.id}"}>{@list.title}</a>
+      </p>
+      <.list_form
+        form={@form}
+        action={~p"/lists/#{@list.id}"}
+        method="put"
+        submit="Salvar alterações"
+        cancel={~p"/lists/#{@list.id}"}
+      />
+
+      <details class="diary-form">
+        <summary>Apagar esta lista</summary>
+        <.form for={%{}} action={~p"/lists/#{@list.id}"} method="delete">
+          <p class="form-page__sub" style="margin-top:0">
+            Os álbuns continuam no catálogo; só a lista some.
+          </p>
+          <button class="btn btn--danger btn--sm" type="submit">Apagar definitivamente</button>
+        </.form>
+      </details>
+    </section>
+  </div>
+</Layouts.app>

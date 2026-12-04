@@ -17,13 +17,10 @@
           <div><strong>{@counts.lists}</strong>listas</div>
         </div>
       </div>
-      <a
-        :if={@current_user && @current_user.id == @profile.id}
-        class="btn btn--ghost btn--sm"
-        href={~p"/settings"}
-      >
-        Editar perfil
-      </a>
+      <div :if={@current_user && @current_user.id == @profile.id} class="profile-head__actions">
+        <a class="btn btn--ghost btn--sm" href={~p"/stats"}>Ver estatísticas</a>
+        <a class="btn btn--ghost btn--sm" href={~p"/settings"}>Editar perfil</a>
+      </div>
     </section>
 
     <nav class="tabs" aria-label="Seções do perfil">

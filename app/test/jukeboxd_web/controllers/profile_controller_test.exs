@@ -49,4 +49,15 @@ defmodule JukeboxdWeb.ProfileControllerTest do
     assert conn |> get("/@a%00b") |> html_response(404)
     assert conn |> get("/@%25") |> html_response(404)
   end
+
+  test "só o dono do perfil vê Ver estatísticas e Editar perfil", %{conn: conn, user: user} do
+    html = conn |> log_in(user) |> get(~p"/@#{user.handle}") |> html_response(200)
+    assert html =~ ~s(href="/stats")
+    assert html =~ "Ver estatísticas"
+
+    for conn <- [conn, log_in(build_conn(), user_fixture())] do
+      html = conn |> get(~p"/@#{user.handle}") |> html_response(200)
+      refute html =~ "Ver estatísticas"
+    end
+  end
 end

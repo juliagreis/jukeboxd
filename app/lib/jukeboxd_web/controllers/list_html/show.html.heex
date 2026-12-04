@@ -5,7 +5,7 @@
         Lista · {plural(length(@list.items), "álbum", "álbuns")}
       </p>
       <h1>{@list.title}</h1>
-      <p :if={@list.description}>{@list.description}</p>
+      <p :if={@list.description not in [nil, ""]}>{@list.description}</p>
       <div class="list-detail-head__by">
         <img src={avatar_url(@list.user)} alt={@list.user.name} referrerpolicy="no-referrer" />
         <span>
@@ -13,12 +13,28 @@
           <a href={~p"/@#{@list.user.handle}"} style="color:var(--amber)">{@list.user.name}</a>
         </span>
       </div>
+      <div
+        :if={@current_user && @current_user.id == @list.user_id}
+        class="list-detail-head__actions"
+      >
+        <a class="btn btn--ghost btn--sm" href={~p"/lists/#{@list.id}/edit"}>Editar lista</a>
+      </div>
     </section>
 
     <div :if={@list.items != []} class="list-grid">
       <div :for={{item, rank} <- Enum.with_index(@list.items, 1)} class="list-grid__item">
         <span class="list-grid__rank">{rank}</span>
         <.album_tile album={item.album} />
+        <.form
+          :if={@current_user && @current_user.id == @list.user_id}
+          for={%{}}
+          action={~p"/lists/#{@list.id}/items/#{item.album.id}"}
+          method="delete"
+        >
+          <button class="btn btn--ghost btn--sm" type="submit">
+            Remover<span class="visually-hidden">{" #{item.album.title} da lista"}</span>
+          </button>
+        </.form>
       </div>
     </div>
     <p :if={@list.items == []} class="empty" style="margin-top:30px">

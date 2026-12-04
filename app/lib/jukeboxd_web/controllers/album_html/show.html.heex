@@ -85,6 +85,28 @@
             <button class="btn btn--primary btn--sm" type="submit">Registrar escuta</button>
           </.form>
         </details>
+
+        <details :if={@current_user} class="diary-form">
+          <summary>Adicionar a uma lista</summary>
+          <.form
+            :if={@my_lists != []}
+            for={@list_form}
+            action={~p"/albums/#{@album.id}/list-items"}
+          >
+            <.input
+              field={@list_form[:list_id]}
+              type="select"
+              label="Lista"
+              prompt="Escolha uma lista"
+              options={Enum.map(@my_lists, &{&1.title, &1.id})}
+              required
+            />
+            <button class="btn btn--primary btn--sm" type="submit">Adicionar à lista</button>
+          </.form>
+          <p :if={@my_lists == []} class="empty empty--small">
+            Você ainda não tem listas. <a href={~p"/lists/new"}>Criar uma lista</a>
+          </p>
+        </details>
       </div>
     </section>
 

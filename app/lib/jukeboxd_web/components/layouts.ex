@@ -21,7 +21,7 @@ defmodule JukeboxdWeb.Layouts do
 
   attr :active, :atom,
     default: nil,
-    doc: "item do menu marcado como página atual (:home, :search, :lists)"
+    doc: "item do menu marcado como página atual (:home, :search, :lists, :stats)"
 
   attr :chrome, :boolean, default: true, doc: "false nas telas de login e cadastro"
   slot :inner_block, required: true
@@ -42,6 +42,9 @@ defmodule JukeboxdWeb.Layouts do
           <.nav_link href={~p"/"} active={@active == :home}>Início</.nav_link>
           <.nav_link href={~p"/search"} active={@active == :search}>Buscar</.nav_link>
           <.nav_link href={~p"/lists"} active={@active == :lists}>Listas</.nav_link>
+          <.nav_link :if={@current_user} href={~p"/stats"} active={@active == :stats}>
+            Estatísticas
+          </.nav_link>
         </nav>
         <form class="nav__search" role="search" action={~p"/search"} method="get">
           <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
@@ -86,6 +89,7 @@ defmodule JukeboxdWeb.Layouts do
           <a href={~p"/"}>Início</a>
           <a href={~p"/search"}>Buscar</a>
           <a href={~p"/lists"}>Listas</a>
+          <a :if={@current_user} href={~p"/stats"}>Estatísticas</a>
           <a :if={!@current_user} href={~p"/login"}>Entrar</a>
         </nav>
       </div>

@@ -1,0 +1,14 @@
+<.form for={@form} action={@action} method={@method}>
+  <.input field={@form[:title]} label="Título" required maxlength="100" />
+  <.input
+    field={@form[:description]}
+    type="textarea"
+    label="Descrição (opcional)"
+    maxlength="1000"
+    rows="4"
+  />
+  <div class="form-actions">
+    <button class="btn btn--primary" type="submit">{@submit}</button>
+    <a class="btn btn--ghost" href={@cancel}>Cancelar</a>
+  </div>
+</.form>

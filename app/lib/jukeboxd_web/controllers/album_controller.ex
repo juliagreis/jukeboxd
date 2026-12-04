@@ -1,7 +1,7 @@
 defmodule JukeboxdWeb.AlbumController do
   use JukeboxdWeb, :controller
 
-  alias Jukeboxd.{Catalog, Library, Reviews}
+  alias Jukeboxd.{Catalog, Library, Lists, Reviews}
 
   action_fallback JukeboxdWeb.FallbackController
 
@@ -19,6 +19,8 @@ defmodule JukeboxdWeb.AlbumController do
         my_rating: user && Reviews.get_user_rating_value(user.id, album.id),
         my_review: user && Reviews.get_user_review(user.id, album.id),
         favorite?: user != nil and Library.favorited?(user.id, album.id),
+        my_lists: if(user, do: Lists.list_lists_by_user(user.id), else: []),
+        list_form: Phoenix.Component.to_form(%{"list_id" => ""}),
         today: Library.today()
       )
     end

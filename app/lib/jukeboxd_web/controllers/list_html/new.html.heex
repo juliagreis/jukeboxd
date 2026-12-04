@@ -1,0 +1,18 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:lists}>
+  <div class="container">
+    <section class="form-page">
+      <p class="detail-head__kind">Lista</p>
+      <h1>Nova lista</h1>
+      <p class="form-page__sub">
+        Reúna álbuns em uma curadoria. Você adiciona os discos depois, na página de cada álbum.
+      </p>
+      <.list_form
+        form={@form}
+        action={~p"/lists"}
+        method="post"
+        submit="Criar lista"
+        cancel={~p"/lists"}
+      />
+    </section>
+  </div>
+</Layouts.app>

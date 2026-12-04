@@ -83,4 +83,30 @@ defmodule JukeboxdWeb.AlbumControllerTest do
     html = conn |> log_in(other) |> get(~p"/albums/#{album.id}") |> html_response(200)
     refute html =~ "Apagar"
   end
+
+  test "só quem entrou vê o formulário de adicionar à lista, com as próprias listas", %{
+    conn: conn
+  } do
+    album = album_fixture()
+    user = user_fixture()
+    {:ok, minha} = Jukeboxd.Lists.create_list(user, %{"title" => "Minha <i>lista</i>"})
+    {:ok, _} = Jukeboxd.Lists.create_list(user_fixture(), %{"title" => "De outra pessoa"})
+
+    html = conn |> log_in(user) |> get(~p"/albums/#{album.id}") |> html_response(200)
+    assert html =~ ~s(action="/albums/#{album.id}/list-items")
+    assert html =~ ~s(name="list_id")
+    assert html =~ ~s(<option value="#{minha.id}">Minha &lt;i&gt;lista&lt;/i&gt;</option>)
+    refute html =~ "De outra pessoa"
+
+    visitante = conn |> get(~p"/albums/#{album.id}") |> html_response(200)
+    refute visitante =~ "list-items"
+  end
+
+  test "sem listas, o álbum oferece criar uma", %{conn: conn} do
+    album = album_fixture()
+    html = conn |> log_in(user_fixture()) |> get(~p"/albums/#{album.id}") |> html_response(200)
+    assert html =~ "Você ainda não tem listas."
+    assert html =~ ~s(href="/lists/new")
+    refute html =~ "list-items"
+  end
 end

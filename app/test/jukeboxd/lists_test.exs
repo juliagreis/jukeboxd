@@ -69,4 +69,14 @@ defmodule Jukeboxd.ListsTest do
     assert [_] = Lists.list_lists_by_user(user.id)
     assert [] = Lists.list_lists_by_user(user_fixture().id)
   end
+
+  test "tira o caractere nulo e aceita descrição vazia", %{user: user} do
+    assert {:ok, list} = Lists.create_list(user, %{"title" => "A\0B", "description" => "\0"})
+    assert list.title == "AB"
+    assert list.description in [nil, ""]
+    assert {:error, changeset} = Lists.create_list(user, %{"title" => "\0"})
+    assert %{title: ["não pode ficar em branco"]} = errors_on(changeset)
+    assert {:ok, list} = Lists.update_list(user, list.id, %{"title" => "C", "description" => ""})
+    assert list.description in [nil, ""]
+  end
 end

@@ -1,0 +1,140 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:stats}>
+  <div class="container">
+    <div class="stats-head">
+      <div>
+        <h1>Seu ano em música</h1>
+        <p style="color:var(--text-muted);margin-top:6px">
+          Um retrato dos seus hábitos de escuta, com base no seu diário.
+        </p>
+      </div>
+      <nav class="year-switch" aria-label="Ano">
+        <a
+          :for={y <- @years}
+          class={y == @year && "is-active"}
+          href={~p"/stats?#{[year: y]}"}
+          aria-current={y == @year && "true"}
+        >
+          {y}
+        </a>
+      </nav>
+    </div>
+
+    <p :if={@stats.plays == 0} class="empty">
+      Nenhuma escuta registrada em {@year}. Registre escutas no diário, na página de cada álbum.
+    </p>
+
+    <div class="stat-grid">
+      <div class="card stat-card">
+        <div class="stat-card__value">{@stats.plays}</div>
+        <div class="stat-card__label">escutas</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-card__value">{@stats.albums}</div>
+        <div class="stat-card__label">álbuns diferentes</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-card__value">{@stats.artists}</div>
+        <div class="stat-card__label">artistas diferentes</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-card__value">
+          {if @stats.avg_rating > 0, do: format_rating(@stats.avg_rating), else: "–"}
+        </div>
+        <div class="stat-card__label">nota média dada</div>
+      </div>
+    </div>
+
+    <div class="chart-block card">
+      <h3>Escutas por mês</h3>
+      <p :if={@stats.plays == 0} style="color:var(--text-muted)">Nenhuma escuta neste ano.</p>
+      <div :if={@stats.plays > 0} class="bars">
+        <div
+          :for={{label, value} <- @stats.months}
+          class="bar"
+          style={"height:#{bar_height(value, @stats.months)}%"}
+          role="img"
+          aria-label={"#{label}: #{plural(value, "escuta", "escutas")}"}
+          title={"#{label}: #{value}"}
+        >
+          <span aria-hidden="true">{label}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-block card">
+      <h3>Gêneros mais ouvidos</h3>
+      <div :for={genre <- @stats.genres} class="genre-row">
+        <div class="genre-row__head">
+          <span>{genre.name}</span><span>{genre.pct}%</span>
+        </div>
+        <div class="genre-row__track">
+          <div class="genre-row__fill" style={"width:#{genre.pct}%"}></div>
+        </div>
+      </div>
+      <p :if={@stats.genres == []} class="empty empty--small">
+        Sem escutas com gênero neste ano.
+      </p>
+    </div>
+
+    <section style="margin-top:40px">
+      <div class="section-head">
+        <h2>Destaques do ano</h2>
+      </div>
+      <div class="top-grid">
+        <div class="top-grid__col">
+          <h3>Álbuns mais ouvidos</h3>
+          <a
+            :for={{row, rank} <- Enum.with_index(@stats.top_albums, 1)}
+            class="rank-row"
+            href={~p"/albums/#{row.album.id}"}
+          >
+            <span class="rank">{rank}</span>
+            <span class="cover">
+              <img src={cover_url(row.album)} alt="" referrerpolicy="no-referrer" />
+            </span>
+            <span class="rank-row__text">
+              {row.album.title}<small>{row.artist.name} · {plural(row.plays, "escuta", "escutas")}</small>
+            </span>
+          </a>
+          <p :if={@stats.top_albums == []} class="empty empty--small">Nada por aqui ainda.</p>
+        </div>
+        <div class="top-grid__col">
+          <h3>Artistas mais ouvidos</h3>
+          <a
+            :for={{row, rank} <- Enum.with_index(@stats.top_artists, 1)}
+            class="rank-row"
+            href={~p"/search?#{[q: row.artist.name]}"}
+          >
+            <span class="rank">{rank}</span>
+            <span class="cover" style="border-radius:50%">
+              <img src={artist_image_url(row.artist)} alt="" referrerpolicy="no-referrer" />
+            </span>
+            <span class="rank-row__text">
+              {row.artist.name}<small>{plural(row.albums_count, "álbum ouvido", "álbuns ouvidos")}</small>
+            </span>
+          </a>
+          <p :if={@stats.top_artists == []} class="empty empty--small">Nada por aqui ainda.</p>
+        </div>
+        <div class="top-grid__col">
+          <h3>Melhor avaliados por você</h3>
+          <a
+            :for={{row, rank} <- Enum.with_index(@stats.top_rated, 1)}
+            class="rank-row"
+            href={~p"/albums/#{row.album.id}"}
+          >
+            <span class="rank">{rank}</span>
+            <span class="cover">
+              <img src={cover_url(row.album)} alt="" referrerpolicy="no-referrer" />
+            </span>
+            <span class="rank-row__text">
+              {row.album.title}<.stars value={row.value} />
+            </span>
+          </a>
+          <p :if={@stats.top_rated == []} class="empty empty--small">
+            Você não avaliou nenhum álbum neste ano.
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</Layouts.app>

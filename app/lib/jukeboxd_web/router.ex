@@ -13,6 +13,33 @@ defmodule JukeboxdWeb.Router do
     plug :fetch_current_user
   end
 
+  # rotas que exigem login; ficam antes de /lists/:id para "new" não virar id
+  scope "/", JukeboxdWeb do
+    pipe_through [:browser, :require_login]
+
+    get "/settings", SettingsController, :edit
+    put "/settings", SettingsController, :update
+    put "/albums/:album_id/rating", RatingController, :update
+    delete "/albums/:album_id/rating", RatingController, :delete
+    get "/albums/:album_id/reviews/new", ReviewController, :new
+    post "/albums/:album_id/reviews", ReviewController, :create
+    get "/reviews/:id/edit", ReviewController, :edit
+    put "/reviews/:id", ReviewController, :update
+    delete "/reviews/:id", ReviewController, :delete
+    put "/albums/:album_id/favorite", FavoriteController, :update
+    delete "/albums/:album_id/favorite", FavoriteController, :delete
+    post "/albums/:album_id/diary", DiaryController, :create
+    delete "/diary/:id", DiaryController, :delete
+    get "/lists/new", ListController, :new
+    post "/lists", ListController, :create
+    get "/lists/:id/edit", ListController, :edit
+    put "/lists/:id", ListController, :update
+    delete "/lists/:id", ListController, :delete
+    post "/albums/:album_id/list-items", ListItemController, :create
+    delete "/lists/:list_id/items/:album_id", ListItemController, :delete
+    get "/stats", StatsController, :index
+  end
+
   scope "/", JukeboxdWeb do
     pipe_through :browser
 
@@ -32,24 +59,5 @@ defmodule JukeboxdWeb.Router do
     post "/register", UserController, :create
     get "/login", SessionController, :new
     post "/login", SessionController, :create
-  end
-
-  # rotas que exigem login
-  scope "/", JukeboxdWeb do
-    pipe_through [:browser, :require_login]
-
-    get "/settings", SettingsController, :edit
-    put "/settings", SettingsController, :update
-    put "/albums/:album_id/rating", RatingController, :update
-    delete "/albums/:album_id/rating", RatingController, :delete
-    get "/albums/:album_id/reviews/new", ReviewController, :new
-    post "/albums/:album_id/reviews", ReviewController, :create
-    get "/reviews/:id/edit", ReviewController, :edit
-    put "/reviews/:id", ReviewController, :update
-    delete "/reviews/:id", ReviewController, :delete
-    put "/albums/:album_id/favorite", FavoriteController, :update
-    delete "/albums/:album_id/favorite", FavoriteController, :delete
-    post "/albums/:album_id/diary", DiaryController, :create
-    delete "/diary/:id", DiaryController, :delete
   end
 end
