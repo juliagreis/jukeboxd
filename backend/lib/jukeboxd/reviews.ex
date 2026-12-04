@@ -1,0 +1,300 @@
+defmodule Jukeboxd.Reviews do
+  @moduledoc """
+  Notas (estrelas), resenhas, curtidas e comentários de álbuns.
+
+  Regras:
+  * cada usuário tem no máximo UMA nota por álbum;
+  * a nota média e a quantidade de notas do álbum são recalculadas na mesma
+    transação em que a nota muda;
+  * cada evento (nota, resenha) gera uma atividade para o feed, na mesma
+    transação, e ela é removida quando o evento é desfeito.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ecto.{Changeset, Multi}
+  alias Jukeboxd.{Catalog, Pagination, Repo, Social}
+  alias Jukeboxd.Accounts.User
+  alias Jukeboxd.Catalog.Album
+  alias Jukeboxd.Reviews.{Rating, Review, ReviewComment, ReviewLike}
+
+  ## Notas
+
+  def get_user_rating_value(user_id, album_id) do
+    Repo.one(
+      from(r in Rating,
+        where: r.user_id == ^user_id and r.album_id == ^album_id,
+        select: r.value
+      )
+    )
+  end
+
+  @doc "Cria ou altera a nota do usuário para o álbum. `value` vai de 0.5 a 5."
+  def rate_album(%User{} = user, album_id, value) when is_number(value) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      previous = get_user_rating_value(user.id, album.id)
+
+      changeset =
+        Rating.changeset(%Rating{user_id: user.id, album_id: album.id}, %{value: round(value * 2)})
+
+      Multi.new()
+      |> Multi.insert(:rating, changeset,
+        on_conflict: {:replace, [:value, :updated_at]},
+        conflict_target: {:unsafe_fragment, "(user_id, album_id) WHERE album_id IS NOT NULL"},
+        returning: true
+      )
+      |> Multi.run(:stats, fn repo, _changes -> {:ok, refresh_album_stats(repo, album.id)} end)
+      |> Multi.run(:activity, fn _repo, %{rating: rating} ->
+        if previous == rating.value do
+          {:ok, nil}
+        else
+          Social.replace(
+            user,
+            :rated,
+            :album,
+            album.id,
+            Map.put(Social.album_meta(album), :rating, rating.value / 2)
+          )
+        end
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{rating: rating}} -> {:ok, rating}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  # nota ausente ou que não é número: responde 422 em vez de quebrar
+  def rate_album(%User{}, _album_id, _value) do
+    {:error, %Rating{} |> Rating.changeset(%{}) |> Map.put(:action, :insert)}
+  end
+
+  def delete_rating(%User{} = user, album_id) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      Multi.new()
+      |> Multi.delete_all(
+        :delete,
+        from(r in Rating, where: r.user_id == ^user.id and r.album_id == ^album.id)
+      )
+      |> Multi.run(:stats, fn repo, _changes -> {:ok, refresh_album_stats(repo, album.id)} end)
+      |> Multi.run(:activity, fn _repo, _changes ->
+        {:ok, Social.unrecord(user, :rated, :album, album.id)}
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, _changes} -> :ok
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  defp refresh_album_stats(repo, album_id) do
+    {avg, count} =
+      repo.one(
+        from(r in Rating,
+          where: r.album_id == ^album_id,
+          select: {avg(r.value), count(r.id)}
+        )
+      )
+
+    avg = if avg, do: Float.round(avg / 2, 2), else: 0.0
+
+    repo.update_all(
+      from(a in Album, where: a.id == ^album_id),
+      set: [rating_avg: avg, ratings_count: count]
+    )
+
+    :ok
+  end
+
+  ## Resenhas
+
+  def list_reviews(album_id, params \\ %{}, viewer_id \\ nil) do
+    {limit, offset} = Pagination.limit_offset(params, 20)
+
+    entries_query(viewer_id)
+    |> where([r], r.album_id == ^album_id)
+    |> order_by([r], desc: r.inserted_at)
+    |> limit(^limit)
+    |> offset(^offset)
+    |> Repo.all()
+  end
+
+  def list_reviews_by_user(user_id, params \\ %{}, viewer_id \\ nil) do
+    {limit, offset} = Pagination.limit_offset(params, 20)
+
+    entries_query(viewer_id)
+    |> where([r], r.user_id == ^user_id)
+    |> order_by([r], desc: r.inserted_at)
+    |> limit(^limit)
+    |> offset(^offset)
+    |> Repo.all()
+  end
+
+  def create_review(%User{} = user, album_id, attrs) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      changeset = Review.changeset(%Review{user_id: user.id, album_id: album.id}, attrs)
+
+      Multi.new()
+      |> Multi.insert(:review, changeset)
+      |> Multi.run(:activity, fn _repo, %{review: review} ->
+        rating = get_user_rating_value(user.id, album.id)
+
+        meta =
+          album
+          |> Social.album_meta()
+          |> Map.merge(%{excerpt: excerpt(review.body), rating: rating && rating / 2})
+
+        Social.record(user, :reviewed, :review, review.id, meta)
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{review: review}} -> {:ok, get_entry!(review.id, user.id)}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  def update_review(%User{} = user, review_id, attrs) do
+    with {:ok, review} <- fetch_owned_review(user, review_id) do
+      Multi.new()
+      |> Multi.update(:review, Review.changeset(review, attrs))
+      |> Multi.run(:activity, fn _repo, %{review: updated} ->
+        {:ok,
+         Social.merge_metadata(user, :reviewed, :review, updated.id, %{
+           excerpt: excerpt(updated.body)
+         })}
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{review: updated}} -> {:ok, get_entry!(updated.id, user.id)}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  def delete_review(%User{} = user, review_id) do
+    with {:ok, review} <- fetch_owned_review(user, review_id) do
+      Multi.new()
+      |> Multi.delete(:review, review)
+      |> Multi.run(:activity, fn _repo, _changes ->
+        {:ok, Social.unrecord(user, :reviewed, :review, review.id)}
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, _changes} -> :ok
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  defp excerpt(body), do: String.slice(body || "", 0, 280)
+
+  defp fetch_review(id) do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Review{} = review <- Repo.get(Review, uuid) do
+      {:ok, review}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp fetch_owned_review(%User{id: user_id}, id) do
+    with {:ok, review} <- fetch_review(id) do
+      if review.user_id == user_id, do: {:ok, review}, else: {:error, :forbidden}
+    end
+  end
+
+  ## Curtidas
+
+  def like_review(%User{} = user, review_id) do
+    with {:ok, review} <- fetch_review(review_id) do
+      Repo.insert(%ReviewLike{review_id: review.id, user_id: user.id}, on_conflict: :nothing)
+      {:ok, %{liked: true, likesCount: count_likes(review.id)}}
+    end
+  end
+
+  def unlike_review(%User{} = user, review_id) do
+    with {:ok, review} <- fetch_review(review_id) do
+      Repo.delete_all(
+        from(l in ReviewLike, where: l.review_id == ^review.id and l.user_id == ^user.id)
+      )
+
+      {:ok, %{liked: false, likesCount: count_likes(review.id)}}
+    end
+  end
+
+  defp count_likes(review_id),
+    do: Repo.aggregate(from(l in ReviewLike, where: l.review_id == ^review_id), :count)
+
+  ## Comentários
+
+  def list_comments(review_id, params \\ %{}) do
+    with {:ok, review} <- fetch_review(review_id) do
+      {limit, offset} = Pagination.limit_offset(params, 50)
+
+      comments =
+        Repo.all(
+          from(c in ReviewComment,
+            join: u in assoc(c, :user),
+            where: c.review_id == ^review.id,
+            order_by: [asc: c.inserted_at],
+            limit: ^limit,
+            offset: ^offset,
+            select: %{comment: c, user: u}
+          )
+        )
+
+      {:ok, comments}
+    end
+  end
+
+  def add_comment(%User{} = user, review_id, attrs) do
+    with {:ok, review} <- fetch_review(review_id),
+         {:ok, comment} <-
+           %ReviewComment{review_id: review.id, user_id: user.id}
+           |> comment_changeset(attrs)
+           |> Repo.insert() do
+      {:ok, %{comment: comment, user: user}}
+    end
+  end
+
+  defp comment_changeset(comment, attrs) do
+    comment
+    |> Changeset.cast(attrs, [:body])
+    |> Changeset.update_change(:body, &String.trim/1)
+    |> Changeset.validate_required([:body], message: "escreva um comentário")
+    |> Changeset.validate_length(:body, max: 1000, message: "deve ter até 1000 caracteres")
+  end
+
+  # Resenha + autor + álbum + a nota que o autor deu + contadores + se `viewer_id` curtiu.
+  defp entries_query(viewer_id) do
+    from(r in Review,
+      join: u in assoc(r, :user),
+      join: a in assoc(r, :album),
+      join: ar in assoc(a, :artist),
+      left_join: rt in Rating,
+      on: rt.user_id == r.user_id and rt.album_id == r.album_id,
+      select: %{
+        review: r,
+        user: u,
+        album: a,
+        artist: ar,
+        rating: rt.value,
+        likes_count: fragment("(SELECT count(*) FROM review_likes WHERE review_id = ?)", r.id),
+        comments_count:
+          fragment("(SELECT count(*) FROM review_comments WHERE review_id = ?)", r.id),
+        liked:
+          fragment(
+            "EXISTS (SELECT 1 FROM review_likes WHERE review_id = ? AND user_id = ?)",
+            r.id,
+            type(^viewer_id, :binary_id)
+          )
+      }
+    )
+  end
+
+  defp get_entry!(id, viewer_id),
+    do: viewer_id |> entries_query() |> where([r], r.id == ^id) |> Repo.one!()
+end

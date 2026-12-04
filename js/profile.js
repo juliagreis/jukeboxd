@@ -1,10 +1,23 @@
 /* ==========================================================================
    Jukeboxd — profile.js  (profile.html only)
    ========================================================================== */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const id = qs('id');
-  const user = id ? getUser(id) : DB.currentUser;
-  const isMe = user.id === DB.currentUser.id;
+  let currentUser = null;
+
+  // Sem id, esta rota significa "meu perfil". Nunca usar o mock nesse caso.
+  if (!id && window.Api) {
+    try {
+      ({ user: currentUser } = await Api.me());
+    } catch (_) {
+      window.location.replace('login.html?next=profile.html');
+      return;
+    }
+  }
+
+  const isLiveOwnProfile = Boolean(currentUser);
+  const user = id ? getUser(id) : (currentUser || DB.currentUser);
+  const isMe = isLiveOwnProfile || user.id === DB.currentUser.id;
   document.getElementById('page-title').textContent = `${user.name} — Jukeboxd`;
 
   document.getElementById('profile-head').innerHTML = `
@@ -15,9 +28,9 @@ document.addEventListener('DOMContentLoaded', () => {
       ${user.bio ? `<p class="profile-head__bio">${user.bio}</p>` : ''}
       <div class="profile-head__stats">
         <div><strong>${diaryFor(user).length}</strong>escutas</div>
-        <div><strong>${DB.lists.filter(l => l.author === user.id).length}</strong>listas</div>
-        <div><strong>${user.followers ?? 240}</strong>seguidores</div>
-        <div><strong>${user.following ?? 120}</strong>seguindo</div>
+        <div><strong>${isLiveOwnProfile ? 0 : DB.lists.filter(l => l.author === user.id).length}</strong>listas</div>
+        <div><strong>${isLiveOwnProfile ? 0 : (user.followers ?? 240)}</strong>seguidores</div>
+        <div><strong>${isLiveOwnProfile ? 0 : (user.following ?? 120)}</strong>seguindo</div>
       </div>
     </div>
     <div>${isMe
@@ -37,9 +50,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function diaryFor() { return DB.diary; } // demo: same diary shown for any profile
+  function diaryFor() { return isLiveOwnProfile ? [] : DB.diary; }
 
-  document.getElementById('diary-panel').innerHTML = DB.diary.map(d => {
+  document.getElementById('diary-panel').innerHTML = diaryFor().map(d => {
     const album = getAlbum(d.albumId);
     return `
     <a class="diary-row" href="album.html?id=${album.id}">
@@ -50,16 +63,17 @@ document.addEventListener('DOMContentLoaded', () => {
     </a>`;
   }).join('');
 
-  const myReviews = DB.reviews.filter(r => r.userId === user.id).length
+  const myReviews = isLiveOwnProfile ? [] : (DB.reviews.filter(r => r.userId === user.id).length
     ? DB.reviews.filter(r => r.userId === user.id)
-    : DB.reviews.slice(0, 2); // demo fallback so panel isn't empty
+    : DB.reviews.slice(0, 2)); // demo fallback para perfis públicos de demonstração
   document.getElementById('reviews-panel').innerHTML = myReviews.map(reviewHTML).join('')
     || `<p style="color:var(--text-muted)">Nenhuma resenha publicada ainda.</p>`;
 
-  document.getElementById('favorites-panel').innerHTML = DB.favorites.map(id => albumTileHTML(getAlbum(id))).join('')
+  const favorites = isLiveOwnProfile ? [] : DB.favorites;
+  document.getElementById('favorites-panel').innerHTML = favorites.map(id => albumTileHTML(getAlbum(id))).join('')
     || `<p style="color:var(--text-muted)">Nenhum álbum favoritado ainda.</p>`;
 
-  const myLists = DB.lists.filter(l => l.author === user.id);
+  const myLists = isLiveOwnProfile ? [] : DB.lists.filter(l => l.author === user.id);
   document.getElementById('lists-panel').innerHTML = myLists.length
     ? myLists.map(listCardHTML).join('')
     : `<p style="color:var(--text-muted)">Nenhuma lista criada ainda.</p>`;

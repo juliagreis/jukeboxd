@@ -29,7 +29,9 @@
       <input type="search" name="q" placeholder="Buscar músicas, álbuns, artistas…" aria-label="Buscar">
     </form>
     <div class="nav__actions">
-      <a class="nav__avatar" href="profile.html" aria-label="Meu perfil" data-current-user-initial>M</a>
+      <a href="login.html" data-auth-visitor>Entrar</a>
+      <a class="nav__avatar" href="profile.html" aria-label="Meu perfil" data-current-user-initial data-auth-user hidden>M</a>
+      <button class="btn btn--ghost" type="button" data-logout data-auth-user hidden>Sair</button>
     </div>
   </div>
 </header>
@@ -88,6 +90,7 @@
   </div>
 </footer>
 
+<script src="../js/api.js"></script>
 <script src="../js/data.js"></script>
 <script src="../js/main.js"></script>
 <script src="../js/search.js"></script>

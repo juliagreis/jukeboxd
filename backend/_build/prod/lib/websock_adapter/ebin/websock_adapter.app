@@ -1,0 +1,11 @@
+{application,websock_adapter,
+             [{config_mtime,1796338945},
+              {optional_applications,[bandit,plug_cowboy,roadrunner_plug]},
+              {applications,[kernel,stdlib,elixir,websock,plug,bandit,
+                             plug_cowboy,roadrunner_plug]},
+              {description,"A set of WebSock adapters for common web servers"},
+              {modules,['Elixir.WebSockAdapter','Elixir.WebSockAdapter.Plug',
+                        'Elixir.WebSockAdapter.UpgradeError',
+                        'Elixir.WebSockAdapter.UpgradeValidation']},
+              {registered,[]},
+              {vsn,"0.7.2"}]}.

@@ -1,0 +1,41 @@
+defmodule JukeboxdWeb.AuthController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.Accounts
+  alias JukeboxdWeb.Serializers
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "POST /api/auth/register  {name, handle, email, password}"
+  def register(conn, params) do
+    with {:ok, user} <- Accounts.register_user(params) do
+      conn
+      |> configure_session(renew: true)
+      |> put_session(:user_id, user.id)
+      |> put_status(:created)
+      |> json(%{user: Serializers.me(user)})
+    end
+  end
+
+  @doc "POST /api/auth/login  {email, password}"
+  def login(conn, %{"email" => email, "password" => password}) do
+    with {:ok, user} <- Accounts.authenticate(email, password) do
+      conn
+      |> configure_session(renew: true)
+      |> put_session(:user_id, user.id)
+      |> json(%{user: Serializers.me(user)})
+    end
+  end
+
+  def login(_conn, _params), do: {:error, :invalid_credentials}
+
+  @doc "GET /api/auth/me"
+  def me(conn, _params) do
+    json(conn, %{user: Serializers.me(conn.assigns.current_user)})
+  end
+
+  def logout(conn, _params),
+    do: conn |> configure_session(drop: true) |> send_resp(:no_content, "")
+
+  def csrf(conn, _params), do: json(conn, %{csrfToken: get_csrf_token()})
+end

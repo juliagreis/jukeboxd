@@ -1,0 +1,1005 @@
+### lib/jukeboxd/reviews.ex
+defmodule Jukeboxd.Reviews do
+  @moduledoc """
+  Notas (estrelas) e resenhas de álbuns.
+
+  Regras:
+  * cada usuário tem no máximo UMA nota e UMA resenha por álbum;
+  * a nota média e a quantidade de notas do álbum são recalculadas na mesma
+    transação em que a nota muda.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ecto.Multi
+  alias Jukeboxd.{Catalog, Pagination, Repo}
+  alias Jukeboxd.Accounts.User
+  alias Jukeboxd.Catalog.Album
+  alias Jukeboxd.Reviews.{Rating, Review}
+
+  ## Notas
+
+  def get_user_rating_value(user_id, album_id) do
+    Repo.one(
+      from(r in Rating,
+        where: r.user_id == ^user_id and r.album_id == ^album_id,
+        select: r.value
+      )
+    )
+  end
+
+  @doc "Cria ou altera a nota do usuário para o álbum."
+  def rate_album(%User{} = user, album_id, value) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      changeset =
+        Rating.changeset(%Rating{user_id: user.id, album_id: album.id}, %{value: round(value * 2)})
+
+      Multi.new()
+      |> Multi.insert(:rating, changeset,
+        on_conflict: {:replace, [:value, :updated_at]},
+        conflict_target: {:unsafe_fragment, "(user_id, album_id) WHERE album_id IS NOT NULL"},
+        returning: true
+      )
+      |> Multi.run(:stats, fn repo, _changes -> {:ok, refresh_album_stats(repo, album.id)} end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{rating: rating}} -> {:ok, rating}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  def delete_rating(%User{} = user, album_id) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      Multi.new()
+      |> Multi.delete_all(
+        :delete,
+        from(r in Rating, where: r.user_id == ^user.id and r.album_id == ^album.id)
+      )
+      |> Multi.run(:stats, fn repo, _changes -> {:ok, refresh_album_stats(repo, album.id)} end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, _changes} -> :ok
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  defp refresh_album_stats(repo, album_id) do
+    {avg, count} =
+      repo.one(
+        from(r in Rating,
+          where: r.album_id == ^album_id,
+          select: {avg(r.value), count(r.id)}
+        )
+      )
+
+    avg = if avg, do: Float.round(avg / 2, 2), else: 0.0
+
+    repo.update_all(
+      from(a in Album, where: a.id == ^album_id),
+      set: [rating_avg: avg, ratings_count: count]
+    )
+
+    :ok
+  end
+
+  ## Resenhas
+
+  def list_reviews(album_id, params \\ %{}) do
+    {limit, offset} = Pagination.limit_offset(params, 20)
+
+    entries_query()
+    |> where([r], r.album_id == ^album_id)
+    |> order_by([r], desc: r.inserted_at)
+    |> limit(^limit)
+    |> offset(^offset)
+    |> Repo.all()
+  end
+
+  def list_reviews_by_user(user_id, params \\ %{}) do
+    {limit, offset} = Pagination.limit_offset(params, 20)
+
+    entries_query()
+    |> where([r], r.user_id == ^user_id)
+    |> order_by([r], desc: r.inserted_at)
+    |> limit(^limit)
+    |> offset(^offset)
+    |> Repo.all()
+  end
+
+  def create_review(%User{} = user, album_id, attrs) do
+    with {:ok, album} <- Catalog.fetch_album(album_id),
+         {:ok, review} <-
+           %Review{user_id: user.id, album_id: album.id}
+           |> Review.changeset(attrs)
+           |> Repo.insert() do
+      {:ok, get_entry!(review.id)}
+    end
+  end
+
+  def update_review(%User{} = user, review_id, attrs) do
+    with {:ok, review} <- fetch_owned_review(user, review_id),
+         {:ok, review} <- review |> Review.changeset(attrs) |> Repo.update() do
+      {:ok, get_entry!(review.id)}
+    end
+  end
+
+  def delete_review(%User{} = user, review_id) do
+    with {:ok, review} <- fetch_owned_review(user, review_id),
+         {:ok, _review} <- Repo.delete(review) do
+      :ok
+    end
+  end
+
+  defp fetch_owned_review(%User{id: user_id}, id) do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Review{} = review <- Repo.get(Review, uuid) do
+      if review.user_id == user_id, do: {:ok, review}, else: {:error, :forbidden}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  # Resenha + autor + álbum + a nota que o autor deu a esse álbum (se houver).
+  defp entries_query do
+    from(r in Review,
+      join: u in assoc(r, :user),
+      join: a in assoc(r, :album),
+      join: ar in assoc(a, :artist),
+      left_join: rt in Rating,
+      on: rt.user_id == r.user_id and rt.album_id == r.album_id,
+      select: %{review: r, user: u, album: a, artist: ar, rating: rt.value}
+    )
+  end
+
+  defp get_entry!(id), do: entries_query() |> where([r], r.id == ^id) |> Repo.one!()
+end
+### lib/jukeboxd/reviews/rating.ex
+defmodule Jukeboxd.Reviews.Rating do
+  use Jukeboxd.Schema
+
+  schema "ratings" do
+    field(:value, :integer)
+
+    belongs_to(:user, Jukeboxd.Accounts.User)
+    belongs_to(:album, Jukeboxd.Catalog.Album)
+    belongs_to(:track, Jukeboxd.Catalog.Track)
+
+    timestamps()
+  end
+
+  def changeset(rating, attrs) do
+    rating
+    |> cast(attrs, [:value])
+    |> validate_required([:value], message: "informe uma nota")
+    |> validate_number(:value,
+      greater_than_or_equal_to: 1,
+      less_than_or_equal_to: 10,
+      message: "deve estar entre 1 e 10"
+    )
+    |> check_constraint(:value, name: :value_range, message: "deve estar entre 1 e 10")
+  end
+end
+### lib/jukeboxd/reviews/review.ex
+defmodule Jukeboxd.Reviews.Review do
+  use Jukeboxd.Schema
+
+  schema "reviews" do
+    field(:body, :string)
+    field(:deleted_at, :utc_datetime)
+
+    belongs_to(:user, Jukeboxd.Accounts.User)
+    belongs_to(:album, Jukeboxd.Catalog.Album)
+    belongs_to(:track, Jukeboxd.Catalog.Track)
+
+    timestamps()
+  end
+
+  def changeset(review, attrs) do
+    review
+    |> cast(attrs, [:body])
+    |> update_change(:body, &String.trim/1)
+    |> validate_required([:body], message: "escreva sua resenha")
+    |> validate_length(:body, min: 3, max: 5000, message: "deve ter entre 3 e 5000 caracteres")
+  end
+end
+### lib/jukeboxd/library.ex
+defmodule Jukeboxd.Library do
+  @moduledoc "Biblioteca pessoal do usuário: favoritos e diário de escuta."
+
+  import Ecto.Query, warn: false
+
+  alias Jukeboxd.{Catalog, Repo}
+  alias Jukeboxd.Accounts.User
+  alias Jukeboxd.Catalog.Album
+  alias Jukeboxd.Library.{DiaryEntry, Favorite}
+  alias Jukeboxd.Reviews.{Rating, Review}
+
+  ## Favoritos
+
+  def favorited?(user_id, album_id) do
+    Repo.exists?(from(f in Favorite, where: f.user_id == ^user_id and f.album_id == ^album_id))
+  end
+
+  @doc "Idempotente: favoritar duas vezes não gera erro nem duplicata."
+  def add_favorite(%User{} = user, album_id) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      {:ok, _} =
+        Repo.insert(%Favorite{user_id: user.id, album_id: album.id},
+          on_conflict: :nothing,
+          conflict_target: {:unsafe_fragment, "(user_id, album_id) WHERE album_id IS NOT NULL"}
+        )
+
+      {:ok, album}
+    end
+  end
+
+  def remove_favorite(%User{} = user, album_id) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      Repo.delete_all(
+        from(f in Favorite, where: f.user_id == ^user.id and f.album_id == ^album.id)
+      )
+
+      :ok
+    end
+  end
+
+  def list_favorites(user_id) do
+    Repo.all(
+      from(a in Album,
+        join: f in Favorite,
+        on: f.album_id == a.id,
+        join: ar in assoc(a, :artist),
+        where: f.user_id == ^user_id,
+        order_by: [desc: f.inserted_at],
+        preload: [artist: ar]
+      )
+    )
+  end
+
+  ## Diário de escuta
+
+  @doc "Registra uma escuta. O mesmo álbum pode ser registrado várias vezes (reescuta)."
+  def log_entry(%User{} = user, album_id, attrs) do
+    with {:ok, album} <- Catalog.fetch_album(album_id),
+         {:ok, entry} <-
+           %DiaryEntry{user_id: user.id, album_id: album.id}
+           |> DiaryEntry.changeset(attrs)
+           |> Repo.insert() do
+      {:ok, get_diary_entry!(entry.id)}
+    end
+  end
+
+  def delete_entry(%User{id: user_id}, id) do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %DiaryEntry{user_id: ^user_id} = entry <- Repo.get(DiaryEntry, uuid),
+         {:ok, _entry} <- Repo.delete(entry) do
+      :ok
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  def list_diary(user_id, limit \\ 100) do
+    diary_query()
+    |> where([e], e.user_id == ^user_id)
+    |> order_by([e], desc: e.listened_on, desc: e.inserted_at)
+    |> limit(^limit)
+    |> Repo.all()
+  end
+
+  defp get_diary_entry!(id), do: diary_query() |> where([e], e.id == ^id) |> Repo.one!()
+
+  defp diary_query do
+    from(e in DiaryEntry,
+      join: a in Album,
+      on: a.id == e.album_id,
+      join: ar in assoc(a, :artist),
+      left_join: rt in Rating,
+      on: rt.user_id == e.user_id and rt.album_id == e.album_id,
+      select: %{entry: e, album: a, artist: ar, rating: rt.value}
+    )
+  end
+
+  ## Contadores do perfil
+
+  def counts(user_id) do
+    %{
+      diary: Repo.aggregate(from(d in DiaryEntry, where: d.user_id == ^user_id), :count),
+      reviews: Repo.aggregate(from(r in Review, where: r.user_id == ^user_id), :count),
+      favorites: Repo.aggregate(from(f in Favorite, where: f.user_id == ^user_id), :count)
+    }
+  end
+end
+### lib/jukeboxd/library/diary_entry.ex
+defmodule Jukeboxd.Library.DiaryEntry do
+  use Jukeboxd.Schema
+
+  schema "diary_entries" do
+    field(:listened_on, :date)
+    field(:note, :string)
+
+    belongs_to(:user, Jukeboxd.Accounts.User)
+    belongs_to(:album, Jukeboxd.Catalog.Album)
+    belongs_to(:track, Jukeboxd.Catalog.Track)
+
+    timestamps()
+  end
+
+  def changeset(entry, attrs) do
+    entry
+    |> cast(attrs, [:listened_on, :note])
+    |> put_default_date()
+    |> validate_length(:note, max: 1000)
+    |> validate_change(:listened_on, fn :listened_on, date ->
+      # folga de 1 dia para fusos horários à frente do UTC
+      if Date.compare(date, Date.add(Date.utc_today(), 1)) == :gt,
+        do: [listened_on: "não pode estar no futuro"],
+        else: []
+    end)
+  end
+
+  defp put_default_date(changeset) do
+    if get_field(changeset, :listened_on),
+      do: changeset,
+      else: put_change(changeset, :listened_on, Date.utc_today())
+  end
+end
+### lib/jukeboxd/library/favorite.ex
+defmodule Jukeboxd.Library.Favorite do
+  use Jukeboxd.Schema
+
+  schema "favorites" do
+    belongs_to(:user, Jukeboxd.Accounts.User)
+    belongs_to(:album, Jukeboxd.Catalog.Album)
+    belongs_to(:track, Jukeboxd.Catalog.Track)
+
+    timestamps(updated_at: false)
+  end
+end
+### lib/jukeboxd/social_schemas.ex
+defmodule Jukeboxd.Catalog.Genre do
+  use Jukeboxd.Schema
+
+  schema "genres" do
+    field(:name, :string)
+    timestamps()
+  end
+end
+
+defmodule Jukeboxd.Catalog.AlbumGenre do
+  use Jukeboxd.Schema
+  @primary_key false
+  schema "album_genres" do
+    belongs_to(:album, Jukeboxd.Catalog.Album, primary_key: true)
+    belongs_to(:genre, Jukeboxd.Catalog.Genre, primary_key: true)
+  end
+end
+
+defmodule Jukeboxd.Catalog.AlbumArtist do
+  use Jukeboxd.Schema
+  @primary_key false
+  schema "album_artists" do
+    belongs_to(:album, Jukeboxd.Catalog.Album, primary_key: true)
+    belongs_to(:artist, Jukeboxd.Catalog.Artist, primary_key: true)
+    field(:position, :integer)
+  end
+end
+
+defmodule Jukeboxd.Social.Follow do
+  use Jukeboxd.Schema
+  @primary_key false
+  schema "follows" do
+    belongs_to(:follower, Jukeboxd.Accounts.User, primary_key: true)
+    belongs_to(:followee, Jukeboxd.Accounts.User, primary_key: true)
+    timestamps(updated_at: false)
+  end
+end
+
+defmodule Jukeboxd.Reviews.ReviewLike do
+  use Jukeboxd.Schema
+  @primary_key false
+  schema "review_likes" do
+    belongs_to(:review, Jukeboxd.Reviews.Review, primary_key: true)
+    belongs_to(:user, Jukeboxd.Accounts.User, primary_key: true)
+    timestamps(updated_at: false)
+  end
+end
+
+defmodule Jukeboxd.Reviews.ReviewComment do
+  use Jukeboxd.Schema
+
+  schema "review_comments" do
+    field(:body, :string)
+    belongs_to(:review, Jukeboxd.Reviews.Review)
+    belongs_to(:user, Jukeboxd.Accounts.User)
+    timestamps()
+  end
+end
+
+defmodule Jukeboxd.Lists.List do
+  use Jukeboxd.Schema
+
+  schema "lists" do
+    field(:title, :string)
+    field(:description, :string)
+    field(:is_public, :boolean, default: true)
+    field(:kind, :string)
+    field(:ranked, :boolean, default: false)
+    field(:likes_count, :integer, default: 0)
+    field(:items_count, :integer, default: 0)
+    belongs_to(:user, Jukeboxd.Accounts.User)
+    timestamps()
+  end
+end
+
+defmodule Jukeboxd.Lists.ListItem do
+  use Jukeboxd.Schema
+
+  schema "list_items" do
+    field(:position, :integer)
+    field(:note, :string)
+    belongs_to(:list, Jukeboxd.Lists.List)
+    belongs_to(:album, Jukeboxd.Catalog.Album)
+    belongs_to(:track, Jukeboxd.Catalog.Track)
+    timestamps()
+  end
+end
+
+defmodule Jukeboxd.Lists.ListLike do
+  use Jukeboxd.Schema
+  @primary_key false
+  schema "list_likes" do
+    belongs_to(:list, Jukeboxd.Lists.List, primary_key: true)
+    belongs_to(:user, Jukeboxd.Accounts.User, primary_key: true)
+    timestamps(updated_at: false)
+  end
+end
+
+defmodule Jukeboxd.Lists.ListFollow do
+  use Jukeboxd.Schema
+  @primary_key false
+  schema "list_follows" do
+    belongs_to(:list, Jukeboxd.Lists.List, primary_key: true)
+    belongs_to(:user, Jukeboxd.Accounts.User, primary_key: true)
+    timestamps(updated_at: false)
+  end
+end
+
+defmodule Jukeboxd.Social.Activity do
+  use Jukeboxd.Schema
+
+  schema "activities" do
+    field(:verb, :string)
+    field(:target_type, :string)
+    field(:target_id, :binary_id)
+    field(:metadata, :map, default: %{})
+    belongs_to(:actor, Jukeboxd.Accounts.User)
+    timestamps(updated_at: false)
+  end
+end
+### lib/jukeboxd/accounts/user.ex
+defmodule Jukeboxd.Accounts.User do
+  use Jukeboxd.Schema
+
+  @handle_format ~r/^[a-z0-9_.]{3,20}$/
+  @email_format ~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+  schema "users" do
+    field(:name, :string)
+    field(:handle, :string)
+    field(:email, :string)
+    field(:password, :string, virtual: true, redact: true)
+    field(:password_hash, :string, redact: true)
+    field(:bio, :string)
+    field(:avatar_url, :string)
+
+    timestamps()
+  end
+
+  @doc "Changeset de cadastro: valida os dados e gera o hash bcrypt da senha."
+  def registration_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:name, :handle, :email, :password])
+    |> normalize()
+    |> validate_required([:name, :handle, :email, :password], message: "não pode ficar em branco")
+    |> validate_name()
+    |> validate_handle()
+    |> validate_format(:email, @email_format, message: "informe um e-mail válido")
+    |> validate_length(:email, max: 160)
+    # bcrypt só considera os 72 primeiros bytes da senha
+    |> validate_length(:password,
+      min: 6,
+      max: 72,
+      count: :bytes,
+      message: "deve ter entre 6 e 72 caracteres"
+    )
+    |> unique_constraint(:email, message: "já está em uso")
+    |> unique_constraint(:handle, message: "já está em uso")
+    |> hash_password()
+  end
+
+  @doc "Changeset de edição de perfil (não altera e-mail nem senha)."
+  def profile_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:name, :handle, :bio, :avatar_url])
+    |> normalize()
+    |> validate_required([:name, :handle], message: "não pode ficar em branco")
+    |> validate_name()
+    |> validate_handle()
+    |> validate_length(:bio, max: 300)
+    |> validate_length(:avatar_url, max: 500)
+    |> unique_constraint(:handle, message: "já está em uso")
+  end
+
+  defp validate_name(changeset),
+    do:
+      validate_length(changeset, :name,
+        min: 2,
+        max: 60,
+        message: "deve ter entre 2 e 60 caracteres"
+      )
+
+  defp validate_handle(changeset),
+    do:
+      validate_format(changeset, :handle, @handle_format,
+        message: "use de 3 a 20 letras, números, . ou _"
+      )
+
+  defp normalize(changeset) do
+    changeset
+    |> update_change(:name, &trim/1)
+    |> update_change(:email, &normalize_email/1)
+    |> update_change(:handle, &normalize_handle/1)
+  end
+
+  defp trim(nil), do: nil
+  defp trim(value), do: String.trim(value)
+
+  defp normalize_email(nil), do: nil
+  defp normalize_email(value), do: value |> String.trim() |> String.downcase()
+
+  defp normalize_handle(nil), do: nil
+
+  defp normalize_handle(value),
+    do: value |> String.trim() |> String.trim_leading("@") |> String.downcase()
+
+  defp hash_password(%Ecto.Changeset{valid?: true, changes: %{password: password}} = changeset) do
+    changeset
+    |> put_change(:password_hash, Bcrypt.hash_pwd_salt(password))
+    |> delete_change(:password)
+  end
+
+  defp hash_password(changeset), do: changeset
+end
+### lib/jukeboxd/catalog/album.ex
+defmodule Jukeboxd.Catalog.Album do
+  use Jukeboxd.Schema
+
+  schema "albums" do
+    field(:mbid, :string)
+    field(:title, :string)
+    field(:release_year, :integer)
+    field(:primary_type, :string)
+    field(:genre, :string)
+    field(:cover_url, :string)
+    # agregados recalculados sempre que uma nota é criada/alterada/removida
+    field(:rating_avg, :float, default: 0.0)
+    field(:ratings_count, :integer, default: 0)
+    field(:tracks_count, :integer, default: 0)
+    field(:synced_at, :utc_datetime)
+
+    belongs_to(:artist, Jukeboxd.Catalog.Artist)
+    has_many(:tracks, Jukeboxd.Catalog.Track)
+
+    timestamps()
+  end
+
+  def changeset(album, attrs) do
+    album
+    |> cast(attrs, [
+      :mbid,
+      :title,
+      :release_year,
+      :primary_type,
+      :genre,
+      :cover_url,
+      :artist_id,
+      :tracks_count,
+      :synced_at
+    ])
+    |> validate_required([:title, :artist_id])
+    |> unique_constraint(:mbid)
+    |> assoc_constraint(:artist)
+  end
+end
+### lib/jukeboxd/catalog/track.ex
+defmodule Jukeboxd.Catalog.Track do
+  use Jukeboxd.Schema
+
+  schema "tracks" do
+    field(:mbid, :string)
+    field(:position, :integer)
+    field(:disc_number, :integer, default: 1)
+    field(:title, :string)
+    field(:length_ms, :integer)
+    field(:length_seconds, :integer)
+
+    belongs_to(:album, Jukeboxd.Catalog.Album)
+
+    timestamps()
+  end
+
+  def changeset(track, attrs) do
+    track
+    |> cast(attrs, [
+      :mbid,
+      :position,
+      :disc_number,
+      :title,
+      :length_ms,
+      :length_seconds,
+      :album_id
+    ])
+    |> validate_required([:position, :title, :album_id])
+    |> assoc_constraint(:album)
+  end
+end
+### lib/jukeboxd_web/controllers/review_controller.ex
+defmodule JukeboxdWeb.ReviewController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.{Catalog, Reviews}
+  alias JukeboxdWeb.Serializers
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "GET /api/albums/:id/reviews"
+  def index(conn, %{"id" => album_id} = params) do
+    with {:ok, album} <- Catalog.fetch_album(album_id) do
+      entries = Reviews.list_reviews(album.id, params)
+      json(conn, %{data: Enum.map(entries, &Serializers.review/1)})
+    end
+  end
+
+  @doc "POST /api/albums/:id/reviews  {body}"
+  def create(conn, %{"id" => album_id} = params) do
+    with {:ok, entry} <- Reviews.create_review(conn.assigns.current_user, album_id, params) do
+      conn |> put_status(:created) |> json(%{data: Serializers.review(entry)})
+    end
+  end
+
+  @doc "PATCH /api/reviews/:id  {body}"
+  def update(conn, %{"id" => id} = params) do
+    with {:ok, entry} <- Reviews.update_review(conn.assigns.current_user, id, params) do
+      json(conn, %{data: Serializers.review(entry)})
+    end
+  end
+
+  @doc "DELETE /api/reviews/:id"
+  def delete(conn, %{"id" => id}) do
+    with :ok <- Reviews.delete_review(conn.assigns.current_user, id) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+end
+### lib/jukeboxd_web/controllers/rating_controller.ex
+defmodule JukeboxdWeb.RatingController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.{Catalog, Reviews}
+  alias JukeboxdWeb.Serializers
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "PUT /api/albums/:id/rating  {value: 0.5..5}  — cria ou altera a nota"
+  def upsert(conn, %{"id" => album_id} = params) do
+    with {:ok, rating} <- Reviews.rate_album(conn.assigns.current_user, album_id, params["value"]),
+         {:ok, album} <- Catalog.fetch_album(album_id) do
+      json(conn, %{data: %{value: rating.value, album: Serializers.album(album)}})
+    end
+  end
+
+  @doc "DELETE /api/albums/:id/rating"
+  def delete(conn, %{"id" => album_id}) do
+    with :ok <- Reviews.delete_rating(conn.assigns.current_user, album_id),
+         {:ok, album} <- Catalog.fetch_album(album_id) do
+      json(conn, %{data: %{value: nil, album: Serializers.album(album)}})
+    end
+  end
+end
+### lib/jukeboxd_web/controllers/favorite_controller.ex
+defmodule JukeboxdWeb.FavoriteController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.Library
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "PUT /api/albums/:id/favorite"
+  def add(conn, %{"id" => album_id}) do
+    with {:ok, _album} <- Library.add_favorite(conn.assigns.current_user, album_id) do
+      json(conn, %{data: %{favorited: true}})
+    end
+  end
+
+  @doc "DELETE /api/albums/:id/favorite"
+  def remove(conn, %{"id" => album_id}) do
+    with :ok <- Library.remove_favorite(conn.assigns.current_user, album_id) do
+      json(conn, %{data: %{favorited: false}})
+    end
+  end
+end
+### lib/jukeboxd_web/controllers/diary_controller.ex
+defmodule JukeboxdWeb.DiaryController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.Library
+  alias JukeboxdWeb.Serializers
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "POST /api/diary  {albumId, listenedOn?: 'YYYY-MM-DD', note?}"
+  def create(conn, params) do
+    attrs = %{
+      "listened_on" => params["listenedOn"] || params["listened_on"],
+      "note" => params["note"]
+    }
+
+    with {:ok, entry} <- Library.log_entry(conn.assigns.current_user, params["albumId"], attrs) do
+      conn |> put_status(:created) |> json(%{data: Serializers.diary_entry(entry)})
+    end
+  end
+
+  @doc "DELETE /api/diary/:id"
+  def delete(conn, %{"id" => id}) do
+    with :ok <- Library.delete_entry(conn.assigns.current_user, id) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+end
+### lib/jukeboxd_web/controllers/album_controller.ex
+defmodule JukeboxdWeb.AlbumController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.{Catalog, Library, Reviews}
+  alias JukeboxdWeb.Serializers
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "GET /api/albums?q=&genre=&artist_id=&sort=rating|year|popular|title&page=&limit="
+  def index(conn, params) do
+    json(conn, %{data: params |> Catalog.list_albums() |> Enum.map(&Serializers.album/1)})
+  end
+
+  @doc "GET /api/genres"
+  def genres(conn, _params), do: json(conn, %{data: Catalog.list_genres()})
+
+  @doc "GET /api/albums/:id — se houver login, inclui `userRating` e `favorited`."
+  def show(conn, %{"id" => id}) do
+    with {:ok, album} <- Catalog.fetch_album(id) do
+      extras = viewer_extras(conn.assigns.current_user, album)
+      json(conn, %{data: Serializers.album(album, extras)})
+    end
+  end
+
+  @doc "GET /api/albums/:id/tracks"
+  def tracks(conn, %{"id" => id}) do
+    with {:ok, album} <- Catalog.fetch_album(id) do
+      json(conn, %{data: album.id |> Catalog.list_tracks() |> Enum.map(&Serializers.track/1)})
+    end
+  end
+
+  @doc "GET /api/albums/:id/related"
+  def related(conn, %{"id" => id}) do
+    with {:ok, album} <- Catalog.fetch_album(id) do
+      related = Catalog.related_albums(album)
+
+      json(conn, %{
+        data: %{
+          moreFromArtist: Enum.map(related.more_from_artist, &Serializers.album/1),
+          sameGenre: Enum.map(related.same_genre, &Serializers.album/1)
+        }
+      })
+    end
+  end
+
+  defp viewer_extras(nil, _album), do: %{}
+
+  defp viewer_extras(user, album) do
+    %{
+      userRating: Reviews.get_user_rating_value(user.id, album.id),
+      favorited: Library.favorited?(user.id, album.id)
+    }
+  end
+end
+### lib/jukeboxd_web/controllers/user_controller.ex
+defmodule JukeboxdWeb.UserController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.{Accounts, Library, Reviews}
+  alias JukeboxdWeb.Serializers
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "GET /api/users/:handle"
+  def show(conn, %{"handle" => handle}) do
+    with {:ok, user} <- fetch_user(handle) do
+      json(conn, %{data: Map.put(Serializers.user(user), :counts, Library.counts(user.id))})
+    end
+  end
+
+  @doc "PATCH /api/me  {name, handle, bio, avatarUrl}"
+  def update(conn, params) do
+    attrs = Map.put_new(params, "avatar_url", params["avatarUrl"])
+
+    with {:ok, user} <- Accounts.update_profile(conn.assigns.current_user, attrs) do
+      json(conn, %{data: Serializers.me(user)})
+    end
+  end
+
+  @doc "GET /api/users/:handle/diary"
+  def diary(conn, %{"handle" => handle}) do
+    with {:ok, user} <- fetch_user(handle) do
+      json(conn, %{data: user.id |> Library.list_diary() |> Enum.map(&Serializers.diary_entry/1)})
+    end
+  end
+
+  @doc "GET /api/users/:handle/reviews"
+  def reviews(conn, %{"handle" => handle} = params) do
+    with {:ok, user} <- fetch_user(handle) do
+      entries = Reviews.list_reviews_by_user(user.id, params)
+      json(conn, %{data: Enum.map(entries, &Serializers.review/1)})
+    end
+  end
+
+  @doc "GET /api/users/:handle/favorites"
+  def favorites(conn, %{"handle" => handle}) do
+    with {:ok, user} <- fetch_user(handle) do
+      json(conn, %{data: user.id |> Library.list_favorites() |> Enum.map(&Serializers.album/1)})
+    end
+  end
+
+  defp fetch_user(handle) do
+    case Accounts.get_user_by_handle(handle) do
+      nil -> {:error, :not_found}
+      user -> {:ok, user}
+    end
+  end
+end
+### priv/repo/migrations/20260101000002_create_catalog.exs
+defmodule Jukeboxd.Repo.Migrations.CreateCatalog do
+  use Ecto.Migration
+
+  def change do
+    create table(:artists, primary_key: false) do
+      add :id, :binary_id, primary_key: true
+      add :mbid, :string
+      add :name, :string, null: false
+      add :sort_name, :string
+      add :image_url, :string
+
+      timestamps(type: :utc_datetime)
+    end
+
+    # mbid = identificador do MusicBrainz (pode ser nulo para itens cadastrados à mão)
+    create unique_index(:artists, [:mbid])
+    create index(:artists, [:name])
+    execute "CREATE INDEX artists_name_trgm_idx ON artists USING gin (immutable_unaccent(lower(name)) gin_trgm_ops)"
+
+    create table(:albums, primary_key: false) do
+      add :id, :binary_id, primary_key: true
+      add :mbid, :string
+      add :title, :string, null: false
+      add :release_year, :integer
+      add :primary_type, :string
+      add :genre, :string
+      add :cover_url, :string
+      add :rating_avg, :float, null: false, default: 0.0
+      add :ratings_count, :integer, null: false, default: 0
+      add :tracks_count, :integer, null: false, default: 0
+      add :synced_at, :utc_datetime
+
+      add :artist_id, references(:artists, type: :binary_id, on_delete: :restrict), null: false
+
+      timestamps(type: :utc_datetime)
+    end
+
+    create unique_index(:albums, [:mbid])
+    create index(:albums, [:artist_id])
+    create index(:albums, [:release_year])
+    execute "CREATE INDEX albums_title_trgm_idx ON albums USING gin (immutable_unaccent(lower(title)) gin_trgm_ops)"
+
+    create table(:tracks, primary_key: false) do
+      add :id, :binary_id, primary_key: true
+      add :position, :integer, null: false
+      add :title, :string, null: false
+      add :mbid, :string
+      add :disc_number, :integer, null: false, default: 1
+      add :length_ms, :integer
+      add :length_seconds, :integer
+
+      add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all), null: false
+
+      timestamps(type: :utc_datetime)
+    end
+
+    create unique_index(:tracks, [:album_id, :position])
+    create unique_index(:tracks, [:mbid])
+
+    create table(:genres, primary_key: false) do
+      add :id, :binary_id, primary_key: true
+      add :name, :citext, null: false
+      timestamps(type: :utc_datetime)
+    end
+    create unique_index(:genres, [:name])
+    create table(:album_genres, primary_key: false) do
+      add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all), primary_key: true
+      add :genre_id, references(:genres, type: :binary_id, on_delete: :delete_all), primary_key: true
+    end
+    create table(:album_artists, primary_key: false) do
+      add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all), primary_key: true
+      add :artist_id, references(:artists, type: :binary_id, on_delete: :restrict), primary_key: true
+      add :position, :integer, null: false, default: 1
+    end
+  end
+end
+### priv/repo/migrations/20260101000003_create_user_activity.exs
+defmodule Jukeboxd.Repo.Migrations.CreateUserActivity do
+  use Ecto.Migration
+
+  def change do
+    create table(:ratings, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), null: false
+      add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all); add :track_id, references(:tracks, type: :binary_id, on_delete: :delete_all); add :value, :smallint, null: false; timestamps(type: :utc_datetime)
+    end
+    item_constraints(:ratings); create constraint(:ratings, :value_range, check: "value BETWEEN 1 AND 10"); item_indexes(:ratings, :user_id); create index(:ratings, [:album_id])
+    create table(:reviews, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), null: false
+      add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all); add :track_id, references(:tracks, type: :binary_id, on_delete: :delete_all); add :body, :text, null: false; add :deleted_at, :utc_datetime; timestamps(type: :utc_datetime)
+    end
+    item_constraints(:reviews); create index(:reviews, [:album_id, :inserted_at])
+    create table(:review_likes, primary_key: false) do
+      add :review_id, references(:reviews, type: :binary_id, on_delete: :delete_all), primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), primary_key: true; timestamps(type: :utc_datetime, updated_at: false)
+    end
+    create table(:review_comments, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :review_id, references(:reviews, type: :binary_id, on_delete: :delete_all), null: false; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), null: false; add :body, :text, null: false; timestamps(type: :utc_datetime)
+    end
+    create table(:diary_entries, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), null: false; add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all); add :track_id, references(:tracks, type: :binary_id, on_delete: :delete_all); add :listened_on, :date, null: false; add :note, :text; timestamps(type: :utc_datetime)
+    end
+    item_constraints(:diary_entries); create index(:diary_entries, [:user_id, :listened_on])
+    create table(:favorites, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), null: false; add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all); add :track_id, references(:tracks, type: :binary_id, on_delete: :delete_all); timestamps(type: :utc_datetime, updated_at: false)
+    end
+    item_constraints(:favorites); item_indexes(:favorites, :user_id)
+    create table(:follows, primary_key: false) do
+      add :follower_id, references(:users, type: :binary_id, on_delete: :delete_all), primary_key: true; add :followee_id, references(:users, type: :binary_id, on_delete: :delete_all), primary_key: true; timestamps(type: :utc_datetime, updated_at: false)
+    end
+    create constraint(:follows, :cannot_follow_self, check: "follower_id != followee_id"); create index(:follows, [:follower_id]); create index(:follows, [:followee_id])
+    create table(:lists, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), null: false; add :title, :string, null: false; add :description, :text; add :is_public, :boolean, null: false, default: true; add :kind, :string, null: false, default: "custom"; add :ranked, :boolean, null: false, default: false; add :likes_count, :integer, null: false, default: 0; add :items_count, :integer, null: false, default: 0; timestamps(type: :utc_datetime)
+    end
+    create table(:list_items, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :list_id, references(:lists, type: :binary_id, on_delete: :delete_all), null: false; add :album_id, references(:albums, type: :binary_id, on_delete: :delete_all); add :track_id, references(:tracks, type: :binary_id, on_delete: :delete_all); add :position, :integer, null: false; add :note, :text; timestamps(type: :utc_datetime)
+    end
+    item_constraints(:list_items); create unique_index(:list_items, [:list_id, :album_id], where: "album_id IS NOT NULL"); create unique_index(:list_items, [:list_id, :track_id], where: "track_id IS NOT NULL"); create unique_index(:list_items, [:list_id, :position])
+    create table(:list_likes, primary_key: false) do
+      add :list_id, references(:lists, type: :binary_id, on_delete: :delete_all), primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), primary_key: true; timestamps(type: :utc_datetime, updated_at: false)
+    end
+    create table(:list_follows, primary_key: false) do
+      add :list_id, references(:lists, type: :binary_id, on_delete: :delete_all), primary_key: true; add :user_id, references(:users, type: :binary_id, on_delete: :delete_all), primary_key: true; timestamps(type: :utc_datetime, updated_at: false)
+    end
+    create table(:activities, primary_key: false) do
+      add :id, :binary_id, primary_key: true; add :actor_id, references(:users, type: :binary_id, on_delete: :delete_all), null: false; add :verb, :string, null: false; add :target_type, :string; add :target_id, :binary_id; add :metadata, :map, null: false, default: %{}; timestamps(type: :utc_datetime, updated_at: false)
+    end
+    create index(:activities, [:actor_id, :inserted_at])
+  end
+
+  defp item_constraints(table), do: create constraint(table, :exactly_one_item, check: "num_nonnulls(album_id, track_id) = 1")
+  defp item_indexes(table, user_field) do
+    create unique_index(table, [user_field, :album_id], where: "album_id IS NOT NULL")
+    create unique_index(table, [user_field, :track_id], where: "track_id IS NOT NULL")
+  end
+end

@@ -5,7 +5,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
-    loginForm.addEventListener('submit', (e) => {
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       let ok = true;
       const email = document.getElementById('email');
@@ -13,8 +13,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ok = validateField(email, v => /\S+@\S+\.\S+/.test(v), 'Informe um e-mail válido.') && ok;
       ok = validateField(password, v => v.length >= 6, 'A senha precisa ter ao menos 6 caracteres.') && ok;
       if (!ok) return;
-      showToast('Entrando…');
-      setTimeout(() => { window.location.href = 'index.html'; }, 500);
+      try { await Api.login(email.value.trim(), password.value); window.location.href = 'index.html'; }
+      catch (error) { showFormError(loginForm, error); }
     });
 
     const guestBtn = document.getElementById('guest-btn');
@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const registerForm = document.getElementById('register-form');
   if (registerForm) {
-    registerForm.addEventListener('submit', (e) => {
+    registerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       let ok = true;
       const name = document.getElementById('name');
@@ -35,8 +35,14 @@ document.addEventListener('DOMContentLoaded', () => {
       ok = validateField(email, v => /\S+@\S+\.\S+/.test(v), 'Informe um e-mail válido.') && ok;
       ok = validateField(password, v => v.length >= 6, 'A senha precisa ter ao menos 6 caracteres.') && ok;
       if (!ok) return;
-      showToast('Conta criada! Redirecionando…');
-      setTimeout(() => { window.location.href = 'index.html'; }, 600);
+      try {
+        await Api.register({ name: name.value.trim(), handle: handle.value.trim(), email: email.value.trim(), password: password.value });
+        const submit = registerForm.querySelector('[type="submit"]');
+        submit.disabled = true;
+        submit.textContent = 'Conta criada';
+        showToast('Conta criada. Você já está autenticada — abra a página inicial pelo menu.');
+      }
+      catch (error) { showFormError(registerForm, error); }
     });
   }
 
@@ -46,5 +52,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (errorEl) errorEl.textContent = valid ? '' : message;
     input.style.borderColor = valid ? '' : 'var(--coral)';
     return valid;
+  }
+
+  function showFormError(form, error) {
+    if (error.errors) Object.entries(error.errors).forEach(([field, messages]) => {
+      const element = document.getElementById(field + '-error');
+      if (element) element.textContent = messages.join(' ');
+    });
+    if (!error.errors) showToast(error.message);
   }
 });

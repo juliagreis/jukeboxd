@@ -14,18 +14,40 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // A sessão é a fonte de verdade; o mock continua apenas nas telas ainda não migradas.
+  if (window.Api) {
+    Api.me().then(({ user }) => {
+      Session.save(user);
+      document.querySelectorAll('[data-current-user-name]').forEach(el => { el.textContent = user.name; });
+      document.querySelectorAll('[data-current-user-initial]').forEach(el => { el.textContent = user.name.charAt(0); });
+      document.querySelectorAll('[data-auth-visitor]').forEach(el => { el.hidden = true; });
+      document.querySelectorAll('[data-auth-user]').forEach(el => { el.hidden = false; });
+    }).catch(() => {
+      document.querySelectorAll('[data-auth-user]').forEach(el => { el.hidden = true; });
+    });
+    document.querySelectorAll('[data-logout]').forEach(button => button.addEventListener('click', async () => { await Api.logout(); location.href = 'index.html'; }));
+  }
+
   // fill avatar initial if a nav avatar placeholder exists
-  document.querySelectorAll('[data-current-user-initial]').forEach(el => {
-    el.textContent = DB.currentUser.name.charAt(0);
-  });
-  document.querySelectorAll('[data-current-user-name]').forEach(el => {
-    el.textContent = DB.currentUser.name;
-  });
+  if (!window.Api) {
+    document.querySelectorAll('[data-current-user-initial]').forEach(el => {
+      el.textContent = DB.currentUser.name.charAt(0);
+    });
+    document.querySelectorAll('[data-current-user-name]').forEach(el => {
+      el.textContent = DB.currentUser.name;
+    });
+  }
 });
 
 /* ---- toast -------------------------------------------------------------
    showToast('Adicionado aos favoritos') */
 let toastTimer = null;
+
+function escapeHTML(value) {
+  const node = document.createElement('span');
+  node.textContent = value == null ? '' : String(value);
+  return node.innerHTML;
+}
 function showToast(message) {
   let el = document.querySelector('.toast');
   if (!el) {
@@ -93,9 +115,9 @@ function buildRatingInput(container, initial = 0, onChange = () => {}) {
 function albumTileHTML(album) {
   return `
   <a class="album-tile" href="album.html?id=${album.id}">
-    <div class="cover"><img src="${album.cover}" alt="Capa do álbum ${album.title}" loading="lazy"></div>
-    <div class="album-tile__title">${album.title}</div>
-    <div class="album-tile__artist">${album.artist}</div>
+    <div class="cover"><img src="${encodeURI(album.cover)}" alt="Capa do álbum ${escapeHTML(album.title)}" loading="lazy"></div>
+    <div class="album-tile__title">${escapeHTML(album.title)}</div>
+    <div class="album-tile__artist">${escapeHTML(album.artist)}</div>
   </a>`;
 }
 
@@ -105,20 +127,20 @@ function feedItemHTML(item) {
   let verb = '';
   let body = '';
   if (item.type === 'review') {
-    verb = `avaliou <a href="album.html?id=${album.id}">${album.title}</a> com ${item.rating}★ e escreveu uma resenha`;
-    body = `<div class="feed-item__body">“${item.excerpt}”</div>`;
+    verb = `avaliou <a href="album.html?id=${encodeURIComponent(album.id)}">${escapeHTML(album.title)}</a> com ${item.rating}★ e escreveu uma resenha`;
+    body = `<div class="feed-item__body">“${escapeHTML(item.excerpt)}”</div>`;
   } else if (item.type === 'rating') {
-    verb = `avaliou <a href="album.html?id=${album.id}">${album.title}</a> com ${item.rating}★`;
+    verb = `avaliou <a href="album.html?id=${encodeURIComponent(album.id)}">${escapeHTML(album.title)}</a> com ${item.rating}★`;
   } else if (item.type === 'favorite') {
-    verb = `favoritou <a href="album.html?id=${album.id}">${album.title}</a>`;
+    verb = `favoritou <a href="album.html?id=${encodeURIComponent(album.id)}">${escapeHTML(album.title)}</a>`;
   } else if (item.type === 'list') {
     const list = getList(item.listId);
-    verb = `criou a lista <a href="list-detail.html?id=${list.id}">${list.title}</a>`;
+    verb = `criou a lista <a href="list-detail.html?id=${encodeURIComponent(list.id)}">${escapeHTML(list.title)}</a>`;
   }
   const cover = album ? album.cover : getList(item.listId).albumIds.length ? getAlbum(getList(item.listId).albumIds[0]).cover : '';
   return `
   <li class="feed-item">
-    <div class="feed-item__cover"><a href="profile.html?id=${user.id}"><img src="${user.avatar}" alt="${user.name}"></a></div>
+      <div class="feed-item__cover"><a href="profile.html?id=${encodeURIComponent(user.id)}"><img src="${encodeURI(user.avatar)}" alt="${escapeHTML(user.name)}"></a></div>
     <div>
       <div class="feed-item__head"><strong>${user.name}</strong> ${verb}</div>
       ${body}
@@ -131,14 +153,14 @@ function reviewHTML(review) {
   const user = getUser(review.userId);
   return `
   <article class="review">
-    <div class="review__avatar"><img src="${user.avatar}" alt="${user.name}"></div>
+      <div class="review__avatar"><img src="${encodeURI(user.avatar)}" alt="${escapeHTML(user.name)}"></div>
     <div>
       <div class="review__head">
-        <strong>${user.name}</strong>
+        <strong>${escapeHTML(user.name)}</strong>
         ${renderStars(review.rating)}
         <time>${new Date(review.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</time>
       </div>
-      <p class="review__body">${review.body}</p>
+      <p class="review__body">${escapeHTML(review.body)}</p>
       <div class="review__footer"><span>Curtir</span><span>Responder</span></div>
     </div>
   </article>`;

@@ -1,0 +1,262 @@
+defmodule Jukeboxd.Lists do
+  @moduledoc "Listas de álbuns: CRUD, itens, ordenação, curtidas e seguidores."
+
+  import Ecto.Query
+
+  alias Ecto.Changeset
+  alias Jukeboxd.{Catalog, Repo, Social}
+  alias Jukeboxd.Lists.{List, ListFollow, ListItem, ListLike}
+
+  # O índice único (list_id, position) é checado linha a linha, então a
+  # reordenação afasta todas as posições antes de gravar as novas.
+  @position_shift 100_000
+
+  ## Consulta
+
+  def list_visible(user, params) do
+    base = from(l in List)
+
+    query =
+      case {user, params["filter"]} do
+        {nil, "mine"} -> where(base, [l], false)
+        {nil, _} -> where(base, [l], l.is_public)
+        {u, "mine"} -> where(base, [l], l.user_id == ^u.id)
+        {u, _} -> where(base, [l], l.is_public or l.user_id == ^u.id)
+      end
+
+    query =
+      if params["filter"] == "popular",
+        do: order_by(query, [l], desc: l.likes_count, desc: l.inserted_at),
+        else: order_by(query, [l], desc: l.inserted_at)
+
+    Repo.all(query)
+  end
+
+  @doc "Listas de um usuário: o dono vê todas, os outros só as públicas."
+  def list_for_user(owner_id, viewer) do
+    base = from(l in List, where: l.user_id == ^owner_id, order_by: [desc: l.inserted_at])
+    query = if viewer && viewer.id == owner_id, do: base, else: where(base, [l], l.is_public)
+    Repo.all(query)
+  end
+
+  @doc "Busca uma lista respeitando a visibilidade; lista privada alheia dá `:not_found`."
+  def fetch(id, user) do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %List{} = list <- Repo.get(List, uuid),
+         true <- visible?(list, user) do
+      {:ok, list}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp visible?(%List{is_public: true}, _user), do: true
+  defp visible?(%List{user_id: uid}, %{id: uid}), do: true
+  defp visible?(_list, _user), do: false
+
+  @doc "Itens da lista em ordem, com álbum e artista."
+  def list_items(%List{id: list_id}) do
+    Repo.all(
+      from(i in ListItem,
+        join: a in assoc(i, :album),
+        join: ar in assoc(a, :artist),
+        where: i.list_id == ^list_id,
+        order_by: i.position,
+        select: {i, a, ar}
+      )
+    )
+  end
+
+  ## Escrita da lista
+
+  def create(user, attrs) do
+    Repo.transaction(fn ->
+      case %List{user_id: user.id} |> changeset(attrs) |> Repo.insert() do
+        {:ok, list} ->
+          if list.is_public do
+            {:ok, _} = Social.record(user, :created_list, :list, list.id, %{title: list.title})
+          end
+
+          list
+
+        {:error, changeset} ->
+          Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  def update(%List{user_id: id} = list, user, attrs) when id == user.id do
+    Repo.transaction(fn ->
+      case list |> changeset(attrs) |> Repo.update() do
+        {:ok, updated} ->
+          sync_activity(user, list, updated)
+          updated
+
+        {:error, changeset} ->
+          Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  def update(_list, _user, _attrs), do: {:error, :forbidden}
+
+  def delete(%List{user_id: id} = list, user) when id == user.id do
+    Repo.transaction(fn ->
+      Repo.delete!(list)
+      Social.unrecord(user, :created_list, :list, list.id)
+    end)
+    |> to_ok()
+  end
+
+  def delete(_list, _user), do: {:error, :forbidden}
+
+  # lista privada não aparece no feed; tornar pública cria a atividade e privada remove
+  defp sync_activity(user, %{is_public: false}, %{is_public: true} = new) do
+    {:ok, _} = Social.record(user, :created_list, :list, new.id, %{title: new.title})
+  end
+
+  defp sync_activity(user, %{is_public: true}, %{is_public: false} = new),
+    do: Social.unrecord(user, :created_list, :list, new.id)
+
+  defp sync_activity(user, %{is_public: true, title: old}, %{is_public: true, title: title} = new)
+       when old != title,
+       do: Social.merge_metadata(user, :created_list, :list, new.id, %{title: title})
+
+  defp sync_activity(_user, _old, _new), do: :ok
+
+  ## Itens
+
+  def add_item(%List{id: list_id, user_id: owner}, user, attrs) when owner == user.id do
+    with {:ok, album} <- Catalog.fetch_album(attrs["albumId"]) do
+      Repo.transaction(fn ->
+        last = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :max, :position)
+
+        result =
+          %ListItem{list_id: list_id, album_id: album.id, position: (last || 0) + 1}
+          |> Changeset.cast(%{"note" => attrs["note"]}, [:note])
+          |> Changeset.validate_length(:note, max: 500)
+          |> Changeset.unique_constraint(:album_id,
+            name: :list_items_list_id_album_id_index,
+            message: "já está na lista"
+          )
+          |> Changeset.unique_constraint(:position,
+            name: :list_items_list_id_position_index,
+            message: "tente novamente"
+          )
+          |> Repo.insert()
+
+        case result do
+          {:ok, item} ->
+            refresh_counts(list_id)
+            item
+
+          {:error, changeset} ->
+            Repo.rollback(changeset)
+        end
+      end)
+    end
+  end
+
+  def add_item(_list, _user, _attrs), do: {:error, :forbidden}
+
+  def remove_item(%List{id: list_id, user_id: owner}, user, item_id) when owner == user.id do
+    with {:ok, uuid} <- Ecto.UUID.cast(item_id) do
+      Repo.transaction(fn ->
+        Repo.delete_all(from(i in ListItem, where: i.id == ^uuid and i.list_id == ^list_id))
+        refresh_counts(list_id)
+      end)
+      |> to_ok()
+    else
+      :error -> {:error, :not_found}
+    end
+  end
+
+  def remove_item(_list, _user, _item_id), do: {:error, :forbidden}
+
+  @doc "Reordena de forma atômica. `ids` deve conter exatamente os itens da lista."
+  def reorder_items(%List{id: list_id, user_id: owner}, user, ids)
+      when owner == user.id and is_list(ids) do
+    ids = Enum.map(ids, &normalize_id/1)
+    current = Repo.all(from(i in ListItem, where: i.list_id == ^list_id, select: i.id))
+
+    if Enum.sort(ids) == Enum.sort(current) do
+      Repo.transaction(fn ->
+        Repo.update_all(
+          from(i in ListItem, where: i.list_id == ^list_id),
+          inc: [position: @position_shift]
+        )
+
+        ids
+        |> Enum.with_index(1)
+        |> Enum.each(fn {id, position} ->
+          Repo.update_all(
+            from(i in ListItem, where: i.id == ^id and i.list_id == ^list_id),
+            set: [position: position]
+          )
+        end)
+      end)
+      |> to_ok()
+    else
+      {:error, :invalid_order}
+    end
+  end
+
+  def reorder_items(_list, _user, _ids), do: {:error, :forbidden}
+
+  defp normalize_id(id) when is_binary(id), do: String.downcase(id)
+  defp normalize_id(_other), do: nil
+
+  ## Curtidas e seguidores
+
+  def like(list, user) do
+    Repo.transaction(fn ->
+      Repo.insert!(%ListLike{list_id: list.id, user_id: user.id}, on_conflict: :nothing)
+      refresh_counts(list.id)
+    end)
+    |> to_ok()
+  end
+
+  def unlike(list, user) do
+    Repo.transaction(fn ->
+      Repo.delete_all(from(x in ListLike, where: x.list_id == ^list.id and x.user_id == ^user.id))
+      refresh_counts(list.id)
+    end)
+    |> to_ok()
+  end
+
+  def follow(list, user) do
+    Repo.insert(%ListFollow{list_id: list.id, user_id: user.id}, on_conflict: :nothing)
+    |> to_ok()
+  end
+
+  def unfollow(list, user) do
+    Repo.delete_all(from(x in ListFollow, where: x.list_id == ^list.id and x.user_id == ^user.id))
+    |> to_ok()
+  end
+
+  ## Internos
+
+  # Recalcula os contadores a partir das tabelas, então nunca ficam fora de sincronia.
+  defp refresh_counts(list_id) do
+    from(l in List,
+      where: l.id == ^list_id,
+      update: [
+        set: [
+          items_count: fragment("(SELECT count(*) FROM list_items WHERE list_id = ?)", l.id),
+          likes_count: fragment("(SELECT count(*) FROM list_likes WHERE list_id = ?)", l.id)
+        ]
+      ]
+    )
+    |> Repo.update_all([])
+  end
+
+  defp changeset(list, attrs),
+    do:
+      Changeset.cast(list, attrs, [:title, :description, :is_public, :kind, :ranked])
+      |> Changeset.validate_required([:title])
+      |> Changeset.validate_length(:title, max: 160)
+
+  defp to_ok({:ok, _}), do: :ok
+  defp to_ok({:error, _} = error), do: error
+  defp to_ok({count, _}) when is_integer(count), do: :ok
+end

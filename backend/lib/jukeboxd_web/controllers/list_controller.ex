@@ -1,0 +1,124 @@
+defmodule JukeboxdWeb.ListController do
+  use JukeboxdWeb, :controller
+
+  alias Jukeboxd.{Accounts, Lists}
+  alias JukeboxdWeb.Serializers
+
+  action_fallback(JukeboxdWeb.FallbackController)
+
+  @doc "GET /api/lists?filter=all|mine|popular"
+  def index(conn, params) do
+    lists = Lists.list_visible(conn.assigns.current_user, params)
+    json(conn, %{data: Enum.map(lists, &serialize/1)})
+  end
+
+  @doc "GET /api/users/:handle/lists"
+  def by_user(conn, %{"handle" => handle}) do
+    with %{} = owner <- Accounts.get_user_by_handle(handle) do
+      lists = Lists.list_for_user(owner.id, conn.assigns.current_user)
+      json(conn, %{data: Enum.map(lists, &serialize/1)})
+    else
+      nil -> {:error, :not_found}
+    end
+  end
+
+  @doc "GET /api/lists/:id — detalhe com os itens ordenados"
+  def show(conn, %{"id" => id}) do
+    with {:ok, list} <- Lists.fetch(id, conn.assigns.current_user) do
+      items =
+        list
+        |> Lists.list_items()
+        |> Enum.map(fn {item, album, artist} ->
+          %{
+            id: item.id,
+            position: item.position,
+            note: item.note,
+            album: Serializers.album(%{album | artist: artist})
+          }
+        end)
+
+      json(conn, %{data: Map.put(serialize(list), :items, items)})
+    end
+  end
+
+  def create(conn, params) do
+    with {:ok, list} <- Lists.create(conn.assigns.current_user, params) do
+      conn |> put_status(:created) |> json(%{data: serialize(list)})
+    end
+  end
+
+  def update(conn, %{"id" => id} = params) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user),
+         {:ok, list} <- Lists.update(list, user, params) do
+      json(conn, %{data: serialize(list)})
+    end
+  end
+
+  def delete(conn, %{"id" => id}) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user),
+         :ok <- Lists.delete(list, user) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  def add_item(conn, %{"id" => id} = params) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user),
+         {:ok, item} <- Lists.add_item(list, user, params) do
+      conn |> put_status(:created) |> json(%{data: %{id: item.id, position: item.position}})
+    end
+  end
+
+  def remove_item(conn, %{"id" => id, "item_id" => item_id}) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user),
+         :ok <- Lists.remove_item(list, user, item_id) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc "PUT /api/lists/:id/items/order  {itemIds: [...]}"
+  def reorder_items(conn, %{"id" => id, "itemIds" => ids}) when is_list(ids) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user),
+         :ok <- Lists.reorder_items(list, user, ids) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  def reorder_items(_conn, _params), do: {:error, :invalid_order}
+
+  def like(conn, %{"id" => id}), do: toggle(conn, id, &Lists.like/2, true)
+  def unlike(conn, %{"id" => id}), do: toggle(conn, id, &Lists.unlike/2, false)
+  def follow(conn, %{"id" => id}), do: toggle(conn, id, &Lists.follow/2, true)
+  def unfollow(conn, %{"id" => id}), do: toggle(conn, id, &Lists.unfollow/2, false)
+
+  defp toggle(conn, id, fun, value) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user),
+         :ok <- fun.(list, user) do
+      json(conn, %{data: %{active: value}})
+    end
+  end
+
+  defp serialize(list),
+    do: %{
+      id: list.id,
+      title: list.title,
+      description: list.description,
+      isPublic: list.is_public,
+      kind: list.kind,
+      ranked: list.ranked,
+      likesCount: list.likes_count,
+      itemsCount: list.items_count,
+      userId: list.user_id
+    }
+end

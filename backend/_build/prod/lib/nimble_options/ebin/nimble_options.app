@@ -1,0 +1,10 @@
+{application,nimble_options,
+             [{config_mtime,1796338937},
+              {optional_applications,[]},
+              {applications,[kernel,stdlib,elixir]},
+              {description,"A tiny library for validating and documenting high-level options"},
+              {modules,['Elixir.Inspect.NimbleOptions.ValidationError',
+                        'Elixir.NimbleOptions','Elixir.NimbleOptions.Docs',
+                        'Elixir.NimbleOptions.ValidationError']},
+              {registered,[]},
+              {vsn,"1.2.0"}]}.
