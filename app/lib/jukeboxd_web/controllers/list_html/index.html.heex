@@ -1,0 +1,39 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:lists}>
+  <div class="container">
+    <div class="list-toolbar">
+      <div>
+        <h1 style="font-size:2rem;font-style:italic">Listas da comunidade</h1>
+        <p style="color:var(--text-muted);margin-top:6px">
+          Curadorias criadas por quem também vive de música.
+        </p>
+      </div>
+      <a class="btn btn--primary" href={~p"/lists/new"}>Nova lista</a>
+    </div>
+
+    <nav class="search-tabs" aria-label="Filtrar listas">
+      <a
+        class={@filter == "all" && "is-active"}
+        href={~p"/lists"}
+        aria-current={@filter == "all" && "true"}
+      >
+        Todas
+      </a>
+      <a
+        class={@filter == "mine" && "is-active"}
+        href={~p"/lists?#{[filter: "mine"]}"}
+        aria-current={@filter == "mine" && "true"}
+      >
+        Minhas listas
+      </a>
+    </nav>
+
+    <div :if={@lists != []} class="grid-lists" style="margin-top:26px">
+      <.list_card :for={list <- @lists} list={list} />
+    </div>
+    <p :if={@lists == []} class="empty" style="margin-top:26px">
+      {if @filter == "mine",
+        do: "Você ainda não criou nenhuma lista.",
+        else: "Ainda não há listas."}
+    </p>
+  </div>
+</Layouts.app>

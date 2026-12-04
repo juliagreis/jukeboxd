@@ -1,0 +1,11 @@
+@import "./main.css";
+@import "./pages.css";
+
+/* o aviso (flash) aparece já visível; o app.js o esconde depois */
+.toast--error{ border-color: var(--coral); }
+.auth__form-inner > p.form-error, .form-error{ color: var(--coral); font-size: .87rem; margin-bottom: 18px; }
+.field input[aria-invalid="true"], .field textarea[aria-invalid="true"], .field select[aria-invalid="true"]{
+  border-color: var(--coral);
+}
+.error-page{ padding-block: 96px; }
+.error-page p{ color: var(--text-muted); margin: 10px 0 24px; }

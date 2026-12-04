@@ -1,0 +1,18 @@
+<Layouts.app flash={@flash} current_user={@current_user}>
+  <div class="container">
+    <section class="form-page">
+      <p class="detail-head__kind">Resenha</p>
+      <h1>Editar resenha</h1>
+      <p class="form-page__sub">
+        de <a href={~p"/albums/#{@album.id}"}>{@album.title}</a> · {@album.artist.name}
+      </p>
+      <.review_form
+        form={@form}
+        album={@album}
+        action={~p"/reviews/#{@review.id}"}
+        method="put"
+        submit="Salvar alterações"
+      />
+    </section>
+  </div>
+</Layouts.app>

@@ -1,75 +1,99 @@
-# Jukeboxd — Front-end
+# Jukeboxd
 
-Front-end estático (HTML5, CSS3, JavaScript puro — sem frameworks) para o
-Jukeboxd, plataforma social de avaliação e descoberta de músicas e álbuns.
-O back-end (Elixir + Phoenix + PostgreSQL/Ecto) é uma etapa futura; este
-projeto entrega apenas a camada de apresentação, já navegável com dados
-fictícios (`js/data.js`).
+Trabalho da disciplina INF 321 (UFV).
 
-## Estrutura
+O Jukeboxd é um site para avaliar álbuns, escrever resenhas e guardar o que você ouviu.
 
-```
-jukeboxd/
-├── html/
-│   ├── index.html      Início — hero, feed de atividades, recomendações
-│   ├── login.html      Login
-│   ├── register.html   Cadastro
-│   ├── search.html     Pesquisa de músicas, álbuns, artistas, usuários, listas
-│   ├── album.html      Detalhe de álbum/música — faixas, avaliação, resenhas
-│   ├── profile.html    Perfil — diário, resenhas, favoritos, listas
-│   ├── lists.html      Listas da comunidade
-│   ├── list-detail.html Detalhe de uma lista
-│   └── stats.html      Estatísticas pessoais / retrospecto anual
-├── css/
-│   ├── main.css          Design tokens, reset, nav, botões, forms, cards
-│   └── pages.css         Layout específico de cada página
-└── js/
-    ├── data.js           Dados fictícios (substituir por chamadas à API Phoenix)
-    ├── main.js           Helpers compartilhados (nav, toast, estrelas, cards)
-    ├── auth.js           login.html + register.html
-    ├── home.js            index.html
-    ├── search.js           search.html
-    ├── album.js             album.html
-    ├── profile.js             profile.html
-    ├── lists.js                lists.html
-    ├── list-detail.js            list-detail.html
-    └── stats.js                   stats.html
-```
+Foi feito com Elixir, Phoenix (páginas em HEEx) e PostgreSQL com Ecto. O sistema está na pasta `app`. As pastas `html`, `css` e `js` são o front-end da F1.
 
-## Identidade visual
+## O que dá para fazer
 
-- **Paleta**: fundo azul-tinta quase preto (`#10131a`), superfícies em
-  `#1c212c`/`#232937`, texto em bege claro (`#f2ede1`) e um âmbar de "luz de
-  jukebox" (`#f2a93b`) como acento principal, com coral (`#e5604d`) para
-  ações secundárias.
-- **Tipografia**: `Fraunces` (serifada, itálica em destaques) para títulos —
-  clima de encarte de disco — e `Work Sans` para textos e interface.
-- **Motivo visual**: o disco de vinil se repete como marca (logo, avatar,
-  ilustração do hero e das telas de login/cadastro), reforçando o tema
-  musical sem recorrer a ícones genéricos de streaming.
+- criar conta, entrar, sair e editar o perfil
+- buscar álbuns, músicas, artistas, usuários e listas
+- dar nota e escrever resenha de um álbum
+- favoritar álbuns e registrar escutas no diário
+- criar listas de álbuns
+- seguir pessoas e ver o feed
+- ver as estatísticas do ano
 
-## Como visualizar
+## Instalação
 
-Não há build step. Basta servir a pasta com qualquer servidor estático, por
-exemplo:
+Você precisa de Elixir 1.17 ou mais novo, Erlang e PostgreSQL. Também precisa de internet para baixar as dependências e carregar as imagens.
+
+### Windows
+
+1. Instale o [Elixir](https://elixir-lang.org/install.html), que já inclui o Erlang.
+2. Instale o [PostgreSQL](https://www.postgresql.org/download/windows/) com a senha `postgres` e a porta `5432`.
+3. Instale o [Visual Studio Build Tools](https://visualstudio.microsoft.com/pt-br/visual-cpp-build-tools/) com a opção "Desenvolvimento para desktop com C++". Ele é necessário para o `bcrypt`, que protege as senhas.
+4. Abra o "x64 Native Tools Command Prompt" e use ele nos próximos comandos.
+
+Ainda não testamos no Windows.
+
+### Mac
+
+Com o [Homebrew](https://brew.sh) instalado:
 
 ```bash
-cd jukeboxd
-python3 -m http.server 8000
-# abrir http://localhost:8000/html/
+brew install elixir postgresql@16
+brew services start postgresql@16
+export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
+createuser -s postgres
+psql -d postgres -c "ALTER USER postgres PASSWORD 'postgres'"
 ```
 
-## Conectando ao back-end (Phoenix/Elixir)
+### Baixar o projeto
 
-Toda a "API" hoje é o objeto `DB` em `js/data.js`. Para integrar com o
-back-end real, o caminho recomendado é:
+```bash
+git clone https://github.com/juliagreis/jukeboxd.git
+cd jukeboxd/app
+mix local.hex --force
+mix local.rebar --force
+```
 
-1. Substituir as leituras de `DB.*` por chamadas `fetch()` para os endpoints
-   REST/JSON expostos pelo Phoenix (ex.: `GET /api/albums/:id`,
-   `POST /api/reviews`, `POST /api/sessions` para login).
-2. Manter as funções de `main.js` (`renderStars`, `buildRatingInput`,
-   `albumTileHTML`, `feedItemHTML`, `reviewHTML`, etc.) — elas já recebem os
-   mesmos formatos de objeto usados em `data.js`, então basta popular esses
-   objetos com a resposta da API em vez dos dados fictícios.
-3. Trocar a autenticação simulada em `auth.js` por chamadas reais e
-   armazenamento de sessão/token (cookie de sessão do Phoenix ou JWT).
+## Configuração
+
+O projeto usa o usuário `postgres`, a senha `postgres` e a porta `5432`. Se o seu banco for diferente, mude em `app/config/dev.exs` e `app/config/test.exs`.
+
+## Execução
+
+Na pasta `app`:
+
+```bash
+mix setup
+mix phx.server
+```
+
+O primeiro comando instala as dependências, cria o banco e coloca os dados de exemplo. Depois é só abrir http://localhost:4000.
+
+Conta de teste: `marina.a@jukeboxd.dev`, senha `senha123`. Essa conta e as senhas do projeto são só para uso local.
+
+Outros comandos:
+
+| Comando | Para que serve |
+|---|---|
+| `mix test` | rodar os testes |
+| `mix ecto.migrate` | atualizar o banco depois de baixar uma versão nova |
+| `mix ecto.reset` | recriar o banco (apaga tudo o que foi cadastrado) |
+
+## Como o código está organizado
+
+| Item da F2 | Onde está |
+|---|---|
+| Comunicação entre front e back | rotas em `lib/jukeboxd_web/router.ex`, controllers e páginas em `lib/jukeboxd_web/controllers` |
+| Regras de negócio | `lib/jukeboxd` |
+| Banco de dados | `priv/repo` e os schemas em `lib/jukeboxd` |
+| Validação | changesets dos schemas |
+| Erros | mensagens nos formulários e páginas 403, 404 e 500 |
+| Login e permissões | `lib/jukeboxd_web/user_auth.ex`; só o dono altera seus dados |
+
+Os caminhos são dentro da pasta `app`.
+
+## Problemas comuns
+
+- **Não conecta ao banco:** veja se o PostgreSQL está ligado e se a senha está certa.
+- **Erro no `bcrypt` no Windows:** confira o passo 3, abra de novo o terminal do passo 4 e rode `mix deps.compile bcrypt_elixir --force`.
+- **Site sem estilo:** rode `mix assets.build`.
+
+## Ainda não foi feito
+
+Recomendações, MusicBrainz, nota em músicas, seguir listas e exportação anual.

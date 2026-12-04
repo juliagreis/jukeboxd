@@ -1,0 +1,42 @@
+<Layouts.app flash={@flash} current_user={@current_user} chrome={false}>
+  <div class="auth__art">
+    <div class="disc"></div>
+    <p class="auth__quote">
+      “Todo álbum que você escuta conta uma história. O Jukeboxd guarda todas elas.”
+    </p>
+  </div>
+  <div class="auth__form">
+    <div class="auth__form-inner">
+      <a class="nav__brand" href={~p"/"}><span class="vinyl"></span> Jukeboxd</a>
+      <h1>Bem-vindo de volta</h1>
+      <p>Entre para ver suas resenhas, listas e o que você anda ouvindo.</p>
+
+      <p :if={@error} id="login-error" class="form-error" role="alert">{@error}</p>
+
+      <.form for={@form} action={~p"/login"}>
+        <.input
+          field={@form[:email]}
+          type="email"
+          label="E-mail"
+          placeholder="voce@email.com"
+          required
+          autocomplete="email"
+        />
+        <.input
+          field={@form[:password]}
+          type="password"
+          label="Senha"
+          placeholder="Sua senha"
+          required
+          autocomplete="current-password"
+        />
+        <button class="btn btn--primary btn--block" type="submit">Entrar</button>
+      </.form>
+
+      <div class="auth__divider">ou</div>
+      <a class="btn btn--ghost btn--block" href={~p"/"}>Continuar como visitante</a>
+
+      <p class="auth__switch">Ainda não tem conta? <a href={~p"/register"}>Cadastre-se</a></p>
+    </div>
+  </div>
+</Layouts.app>

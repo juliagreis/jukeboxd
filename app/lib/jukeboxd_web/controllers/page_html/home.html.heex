@@ -1,0 +1,145 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:home}>
+  <div class="container">
+    <section class="hero">
+      <div>
+        <p class="hero__eyebrow">seu diário musical, em um só lugar</p>
+        <h1>Cada música que você escuta merece ser lembrada.</h1>
+        <p class="lede">
+          Avalie álbuns, escreva resenhas, monte listas e acompanhe o que você anda ouvindo — tudo em um espaço feito para quem leva música a sério.
+        </p>
+        <div class="hero__actions">
+          <a :if={!@current_user} class="btn btn--primary" href={~p"/register"}>
+            Criar conta grátis
+          </a>
+          <a class="btn btn--ghost" href={~p"/search"}>Explorar catálogo</a>
+        </div>
+      </div>
+      <div class="hero__disc">
+        <div class="disc"></div>
+        <div class="hero__sleeve">
+          <img
+            src="https://picsum.photos/seed/hero-sleeve/300/300"
+            alt="Capa de álbum em destaque"
+            referrerpolicy="no-referrer"
+          />
+        </div>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <div>
+        <section :if={@current_user} aria-labelledby="activity-heading" style="margin-bottom:48px">
+          <div class="section-head">
+            <h2 id="activity-heading">Atividade de quem você segue</h2>
+            <a href={~p"/feed"}>ver tudo</a>
+          </div>
+          <.activity_list :if={@activity != []} items={@activity} />
+          <p :if={@activity == []} class="empty">
+            Nenhuma atividade por enquanto. Siga pessoas para ver o que elas escutam e escrevem.
+          </p>
+        </section>
+
+        <section aria-labelledby="feed-heading">
+          <div class="section-head">
+            <h2 id="feed-heading">Resenhas recentes</h2>
+            <a href={~p"/search"}>ver tudo</a>
+          </div>
+          <ul :if={@recent_reviews != []} class="feed">
+            <li :for={item <- @recent_reviews} class="feed-item">
+              <div class="feed-item__cover">
+                <a href={~p"/@#{item.user.handle}"}>
+                  <img
+                    src={avatar_url(item.user)}
+                    alt={item.user.name}
+                    referrerpolicy="no-referrer"
+                  />
+                </a>
+              </div>
+              <div>
+                <div class="feed-item__head">
+                  <strong>{item.user.name}</strong>
+                  <span>
+                    escreveu uma resenha de
+                    <a href={~p"/albums/#{item.album.id}"}>{item.album.title}</a>
+                  </span>
+                  <.stars :if={item.rating} value={item.rating} />
+                </div>
+                <div class="feed-item__body">“{item.review.body}”</div>
+                <div class="feed-item__meta">
+                  <span>{format_date(item.review.inserted_at)}</span>
+                </div>
+              </div>
+            </li>
+          </ul>
+          <p :if={@recent_reviews == []} class="empty">Ainda não há resenhas.</p>
+        </section>
+      </div>
+
+      <aside class="side-panel">
+        <section :if={@current_user} aria-labelledby="follow-heading">
+          <div class="section-head">
+            <h2 id="follow-heading" style="font-size:1.1rem">Quem seguir</h2>
+          </div>
+          <ul :if={@suggestions != []} class="mini-list">
+            <li :for={person <- @suggestions}>
+              <a
+                class="cover"
+                href={~p"/@#{person.handle}"}
+                style="width:42px;height:42px;border-radius:50%"
+              >
+                <img src={avatar_url(person)} alt="" referrerpolicy="no-referrer" />
+              </a>
+              <div class="who">
+                <a href={~p"/@#{person.handle}"}>{person.name}</a><span>@{person.handle}</span>
+              </div>
+              <.form for={%{}} action={~p"/@#{person.handle}/follow"} method="put">
+                <button class="btn btn--primary btn--sm" type="submit">
+                  Seguir<span class="visually-hidden">{" #{person.name}"}</span>
+                </button>
+              </.form>
+            </li>
+          </ul>
+          <p :if={@suggestions == []} class="empty empty--small">
+            Você já segue todo mundo por aqui.
+          </p>
+        </section>
+
+        <section aria-labelledby="pop-heading">
+          <div class="section-head">
+            <h2 id="pop-heading" style="font-size:1.1rem">Com mais avaliações</h2>
+          </div>
+          <ul class="mini-list">
+            <li :for={album <- @most_rated}>
+              <a class="cover" href={~p"/albums/#{album.id}"} style="width:42px;height:42px">
+                <img src={cover_url(album)} alt="" referrerpolicy="no-referrer" />
+              </a>
+              <div class="who">{album.title}<span>{album.artist.name}</span></div>
+            </li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+
+    <section aria-labelledby="rec-heading" style="margin-top:56px">
+      <div class="section-head">
+        <h2 id="rec-heading">Mais bem avaliados</h2>
+        <a href={~p"/search?#{[sort: "rating"]}"}>ver mais</a>
+      </div>
+      <div :if={@top_rated != []} class="grid-albums">
+        <.album_tile :for={album <- @top_rated} album={album} />
+      </div>
+      <p :if={@top_rated == []} class="empty">Ainda não há álbuns avaliados.</p>
+    </section>
+
+    <section aria-labelledby="new-heading" style="margin-top:56px">
+      <div class="section-head">
+        <h2 id="new-heading">Lançamentos recentes</h2>
+        <a href={~p"/search?#{[sort: "year"]}"}>ver mais</a>
+      </div>
+      <div :if={@newest != []} class="grid-albums">
+        <.album_tile :for={album <- @newest} album={album} />
+      </div>
+      <p :if={@newest == []} class="empty">O catálogo ainda está vazio.</p>
+    </section>
+  </div>
+</Layouts.app>

@@ -1,0 +1,19 @@
+<Layouts.app flash={@flash} current_user={@current_user} active={:feed}>
+  <div class="container">
+    <div class="list-toolbar">
+      <div>
+        <h1 style="font-size:2rem;font-style:italic">Feed</h1>
+        <p style="color:var(--text-muted);margin-top:6px">
+          O que quem você segue escutou e escreveu.
+        </p>
+      </div>
+    </div>
+
+    <.activity_list :if={@items != []} items={@items} />
+    <p :if={@items == []} class="empty">
+      Nada por aqui ainda. Siga pessoas para ver o que elas escutam e escrevem. Veja sugestões no <a href={
+        ~p"/"
+      }>início</a>.
+    </p>
+  </div>
+</Layouts.app>

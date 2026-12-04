@@ -1,0 +1,52 @@
+<Layouts.app flash={@flash} current_user={@current_user} chrome={false}>
+  <div class="auth__art">
+    <div class="disc"></div>
+    <p class="auth__quote">
+      “Comece hoje o seu diário musical — daqui a um ano, olhe para trás e reviva cada fase.”
+    </p>
+  </div>
+  <div class="auth__form">
+    <div class="auth__form-inner">
+      <a class="nav__brand" href={~p"/"}><span class="vinyl"></span> Jukeboxd</a>
+      <h1>Crie sua conta</h1>
+      <p>Leva menos de um minuto. Sem cartão, sem complicação.</p>
+
+      <.form for={@form} action={~p"/register"}>
+        <.input
+          field={@form[:name]}
+          label="Nome"
+          placeholder="Como podemos te chamar"
+          required
+          autocomplete="name"
+        />
+        <.input
+          field={@form[:handle]}
+          label="Nome de usuário"
+          placeholder="@seunome"
+          required
+          autocomplete="username"
+        />
+        <.input
+          field={@form[:email]}
+          type="email"
+          label="E-mail"
+          placeholder="voce@email.com"
+          required
+          autocomplete="email"
+        />
+        <.input
+          field={@form[:password]}
+          type="password"
+          label="Senha"
+          placeholder="Mínimo 6 caracteres"
+          required
+          minlength="6"
+          autocomplete="new-password"
+        />
+        <button class="btn btn--primary btn--block" type="submit">Criar conta</button>
+      </.form>
+
+      <p class="auth__switch">Já tem conta? <a href={~p"/login"}>Entrar</a></p>
+    </div>
+  </div>
+</Layouts.app>

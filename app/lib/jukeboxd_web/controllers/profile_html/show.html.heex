@@ -1,0 +1,99 @@
+<Layouts.app flash={@flash} current_user={@current_user}>
+  <div class="container">
+    <section class="profile-head">
+      <div class="profile-head__avatar">
+        <img src={avatar_url(@profile)} alt={@profile.name} referrerpolicy="no-referrer" />
+      </div>
+      <div>
+        <h1>{@profile.name}</h1>
+        <p class="profile-head__handle">
+          @{@profile.handle} · membro desde {@profile.inserted_at.year}
+        </p>
+        <p :if={@profile.bio} class="profile-head__bio">{@profile.bio}</p>
+        <div class="profile-head__stats">
+          <div><strong>{@counts.diary}</strong>escutas</div>
+          <div><strong>{@counts.reviews}</strong>resenhas</div>
+          <div><strong>{@counts.favorites}</strong>favoritos</div>
+          <div><strong>{@counts.lists}</strong>listas</div>
+          <a href={~p"/@#{@profile.handle}/followers"}>
+            <strong>{@social.followers}</strong>seguidores
+          </a>
+          <a href={~p"/@#{@profile.handle}/following"}>
+            <strong>{@social.following}</strong>seguindo
+          </a>
+        </div>
+      </div>
+      <div class="profile-head__actions">
+        <%= cond do %>
+          <% @current_user && @current_user.id == @profile.id -> %>
+            <a class="btn btn--ghost btn--sm" href={~p"/stats"}>Ver estatísticas</a>
+            <a class="btn btn--ghost btn--sm" href={~p"/settings"}>Editar perfil</a>
+          <% @current_user && @following -> %>
+            <.form for={%{}} action={~p"/@#{@profile.handle}/follow"} method="delete">
+              <button class="btn btn--ghost btn--sm" type="submit">Deixar de seguir</button>
+            </.form>
+          <% @current_user -> %>
+            <.form for={%{}} action={~p"/@#{@profile.handle}/follow"} method="put">
+              <button class="btn btn--primary btn--sm" type="submit">Seguir</button>
+            </.form>
+          <% true -> %>
+            <a class="btn btn--ghost btn--sm" href={~p"/login"}>Entre para seguir</a>
+        <% end %>
+      </div>
+    </section>
+
+    <nav class="tabs" aria-label="Seções do perfil">
+      <a
+        :for={{tab, label} <- tabs()}
+        href={~p"/@#{@profile.handle}?#{[tab: tab]}"}
+        class={@tab == tab && "is-active"}
+        aria-current={@tab == tab && "true"}
+      >
+        {label}
+      </a>
+    </nav>
+
+    <div class="tab-panel is-active">
+      <%= case @tab do %>
+        <% "diary" -> %>
+          <div :for={row <- @items} class="diary-item">
+            <a class="diary-row" href={~p"/albums/#{row.album.id}"}>
+              <time datetime={Date.to_iso8601(row.entry.listened_on)}>
+                {format_date(row.entry.listened_on)}
+              </time>
+              <span class="cover">
+                <img src={cover_url(row.album)} alt="" referrerpolicy="no-referrer" />
+              </span>
+              <span>
+                {row.album.title}
+                <span style="color:var(--text-muted)">— {row.artist.name}</span>
+              </span>
+              <.stars :if={row.rating} value={row.rating} />
+            </a>
+            <.form
+              :if={@current_user && @current_user.id == @profile.id}
+              for={%{}}
+              action={~p"/diary/#{row.entry.id}"}
+              method="delete"
+            >
+              <button class="btn btn--ghost btn--sm" type="submit">Remover</button>
+            </.form>
+          </div>
+          <p :if={@items == []} class="empty">Nenhuma escuta registrada ainda.</p>
+        <% "reviews" -> %>
+          <.review :for={item <- @items} item={item} show_album />
+          <p :if={@items == []} class="empty">Nenhuma resenha publicada ainda.</p>
+        <% "favorites" -> %>
+          <div :if={@items != []} class="grid-albums">
+            <.album_tile :for={album <- @items} album={album} />
+          </div>
+          <p :if={@items == []} class="empty">Nenhum álbum favoritado ainda.</p>
+        <% "lists" -> %>
+          <div :if={@items != []} class="grid-lists">
+            <.list_card :for={list <- @items} list={list} show_author={false} />
+          </div>
+          <p :if={@items == []} class="empty">Nenhuma lista criada ainda.</p>
+      <% end %>
+    </div>
+  </div>
+</Layouts.app>
