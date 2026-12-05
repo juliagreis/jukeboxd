@@ -3,98 +3,138 @@ document.addEventListener('DOMContentLoaded', async () => {
   await (window.JukeboxdSessionReady || Promise.resolve(null));
   const head = document.getElementById('track-head');
   const id = qs('id');
-  if (!id) { head.textContent = 'Faixa não informada.'; return; }
+  if (!id) { head.innerHTML = '<p role="alert">Faixa não informada. <a href="search.html?type=songs">Buscar faixas</a></p>'; return; }
 
   try {
-    const [{ data: track }, { data: reviews }] = await Promise.all([Api.track(id), Api.trackReviews(id)]);
+    const [{ data: track }, { data: initialReviews }] = await Promise.all([Api.track(id), Api.trackReviews(id)]);
     const loggedIn = Session.isLoggedIn;
-    document.getElementById('page-title')?.replaceChildren(document.createTextNode(`${track.title} — Jukeboxd`));
+    const me = Session.user;
+    let reviews = initialReviews;
     document.title = `${track.title} — Jukeboxd`;
-    head.innerHTML = `<div class="detail-head__cover"><img src="${escapeHTML(track.album.cover)}" alt="Capa de ${escapeHTML(track.album.title)}"></div><div><p class="detail-head__kind">Faixa ${track.position || ''}</p><h1>${escapeHTML(track.title)}</h1><p class="detail-head__artist"><a href="album.html?id=${encodeURIComponent(track.albumId)}">${escapeHTML(track.album.title)}</a> · <a href="artist.html?id=${encodeURIComponent(track.album.artistId)}">${escapeHTML(track.album.artist)}</a></p><div class="detail-head__meta"><span class="pill">${escapeHTML(track.length || 'Duração indisponível')}</span><span class="pill">${escapeHTML(track.album.year || '')}</span></div><div class="detail-head__actions">${loggedIn ? `<div class="rate-box"><span class="rate-box__label">Avaliar:</span><span id="track-rating-input"></span><button class="btn btn--ghost btn--sm" id="clear-track-rating" type="button">Remover nota</button></div><button class="btn btn--ghost" id="favorite-track" type="button"></button><button class="btn btn--primary" id="log-track" type="button">Registrar escuta</button>` : '<a class="btn btn--primary" href="login.html">Entre para avaliar e registrar esta faixa</a>'}</div></div>`;
+    head.innerHTML = `<div class="detail-head__cover"><img src="${escapeHTML(track.album.cover)}" alt="Capa de ${escapeHTML(track.album.title)}"></div><div><p class="detail-head__kind">Faixa ${escapeHTML(track.position || '')}</p><h1>${escapeHTML(track.title)}</h1><p class="detail-head__artist"><a href="album.html?id=${encodeURIComponent(track.albumId)}">${escapeHTML(track.album.title)}</a> · <a href="artist.html?id=${encodeURIComponent(track.album.artistId)}">${escapeHTML(track.album.artist)}</a></p><div class="detail-head__meta"><span class="pill">${escapeHTML(track.length || 'Duração indisponível')}</span><span class="pill">${escapeHTML(track.album.year || '')}</span></div><div class="detail-head__actions">${loggedIn ? '<div class="rate-box"><span class="rate-box__label">Avaliar:</span><span id="track-rating-input"></span><button class="btn btn--ghost btn--sm" id="clear-track-rating" type="button">Remover nota</button></div><button class="btn btn--ghost" id="favorite-track" type="button"></button><button class="btn btn--primary" id="log-track" type="button">Registrar escuta</button>' : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('track.html?id=' + track.id)}">Entre para avaliar e registrar esta faixa</a>`}</div></div>`;
     document.getElementById('track-album').innerHTML = albumTileHTML(track.album);
 
     if (loggedIn) {
-      buildRatingInput(document.getElementById('track-rating-input'), Number(track.userRating || 0) / 2, async (value) => {
-        try { await Api.rateTrack(track.id, value); showToast('Avaliação salva.'); }
-        catch (error) { showToast(error.message); }
-      });
-      document.getElementById('clear-track-rating').addEventListener('click', async () => {
-        try { await Api.removeTrackRating(track.id); location.reload(); }
-        catch (error) { showToast(error.message); }
+      const rating = buildRatingInput(document.getElementById('track-rating-input'), Number(track.userRating || 0) / 2, async value => {
+        try { await Api.rateTrack(track.id, value); showToast(`Avaliação salva: ${String(value).replace('.', ',')} de 5.`); }
+        catch (error) { showToast(errorMessage(error, 'Não foi possível salvar a nota.'), 'error'); }
+      }, 'Sua nota para esta faixa');
+      document.getElementById('clear-track-rating').addEventListener('click', async event => {
+        const button = event.currentTarget; button.disabled = true;
+        try { await Api.removeTrackRating(track.id); rating.setValue(0); showToast('Nota removida.'); }
+        catch (error) { showToast(errorMessage(error), 'error'); }
+        finally { button.disabled = false; }
       });
       const favoriteButton = document.getElementById('favorite-track');
       let favorite = Boolean(track.favorited);
       const paintFavorite = () => {
         favoriteButton.textContent = favorite ? '♥ Favoritada' : '♡ Favoritar';
+        favoriteButton.setAttribute('aria-pressed', String(favorite));
         favoriteButton.classList.toggle('btn--primary', favorite);
         favoriteButton.classList.toggle('btn--ghost', !favorite);
       };
       paintFavorite();
       favoriteButton.addEventListener('click', async () => {
         favoriteButton.disabled = true;
-        try { favorite ? await Api.unfavoriteTrack(track.id) : await Api.favoriteTrack(track.id); favorite = !favorite; paintFavorite(); }
-        catch (error) { showToast(error.message); }
+        try { favorite ? await Api.unfavoriteTrack(track.id) : await Api.favoriteTrack(track.id); favorite = !favorite; paintFavorite(); showToast(favorite ? 'Faixa favoritada.' : 'Faixa removida dos favoritos.'); }
+        catch (error) { showToast(errorMessage(error), 'error'); }
         finally { favoriteButton.disabled = false; }
       });
       document.getElementById('log-track').addEventListener('click', async () => {
-        const note = prompt('Nota opcional sobre esta escuta:') || '';
-        try { await Api.logTrackListen(track.id, new Date().toISOString().slice(0, 10), note); showToast('Faixa registrada no seu diário.'); }
-        catch (error) { showToast(error.message); }
+        await openDialog({
+          title: 'Registrar escuta',
+          description: `“${track.title}” entra no seu diário com a data de hoje.`,
+          submitLabel: 'Registrar',
+          fields: [{ name: 'note', label: 'Nota (opcional)', type: 'textarea', max: 500, rows: 3, hint: 'Até 500 caracteres.' }],
+          onSubmit: async values => { await Api.logTrackListen(track.id, new Date().toISOString().slice(0, 10), values.note); showToast('Faixa registrada no seu diário.'); return true; },
+        });
       });
     }
 
+    /* ---- resenhas ---------------------------------------------------------- */
     const form = document.getElementById('track-review-form');
+    const bodyInput = document.getElementById('track-review-body');
+    const reviewsEl = document.getElementById('track-reviews');
+    const heading = document.getElementById('track-reviews-heading');
+    heading.tabIndex = -1;
     if (loggedIn) {
       form.hidden = false;
-      form.addEventListener('submit', async (event) => {
+      form.noValidate = true;
+      bodyInput.name = 'body';
+      bodyInput.setAttribute('aria-required', 'true');
+      form.addEventListener('submit', async event => {
         event.preventDefault();
-        const body = document.getElementById('track-review-body').value;
+        clearFormErrors(form);
+        if (!validateInputs([{ input: bodyInput, required: true, requiredMessage: 'Escreva sua resenha.', min: 3, max: 5000 }])) return;
         const submit = form.querySelector('[type="submit"]');
-        submit.disabled = true;
-        try { await Api.createTrackReview(track.id, body); location.reload(); }
-        catch (error) { showToast(error.message); }
-        finally { submit.disabled = false; }
+        setBusy(submit, true, 'Publicando…');
+        try {
+          await Api.createTrackReview(track.id, bodyInput.value.trim());
+          bodyInput.value = '';
+          await reloadReviews();
+          showToast('Resenha publicada.');
+          heading.focus();
+        } catch (error) { applyApiErrors(form, error); }
+        finally { setBusy(submit, false); }
       });
     }
-    const reviewsEl = document.getElementById('track-reviews');
-    reviewsEl.innerHTML = reviews.length ? reviews.map((review) => `<article class="review"><div class="review__avatar"><img src="${escapeHTML(review.user?.avatar || '')}" alt="${escapeHTML(review.user?.name || 'Usuário')}"></div><div><div class="review__head"><strong>${escapeHTML(review.user?.name || 'Usuário')}</strong>${renderStars(Number(review.rating || 0))}<time>${new Date(review.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(review.body)}</p><div class="review__footer">${loggedIn ? `<button class="btn btn--ghost btn--sm" data-like-track-review="${escapeHTML(review.id)}" data-liked="${Boolean(review.liked)}" type="button">${review.liked ? '♥' : '♡'} ${Number(review.likesCount || 0)}</button><button class="btn btn--ghost btn--sm" data-comments-track-review="${escapeHTML(review.id)}" type="button">Comentários (${Number(review.commentsCount || 0)})</button>${review.userId === Session.user.id ? `<button class="btn btn--ghost btn--sm" data-edit-track-review="${escapeHTML(review.id)}" type="button">Editar</button><button class="btn btn--ghost btn--sm" data-delete-track-review="${escapeHTML(review.id)}" type="button">Excluir</button>` : ''}` : `<span>${Number(review.likesCount || 0)} curtidas · ${Number(review.commentsCount || 0)} comentários</span>`}</div><div data-track-comments="${escapeHTML(review.id)}" hidden></div></div></article>`).join('') : '<p style="color:var(--text-muted);padding:20px 0">Ainda não há resenhas para esta faixa.</p>';
-    reviewsEl.querySelectorAll('[data-like-track-review]').forEach((button) => button.addEventListener('click', async () => {
-      const liked = button.dataset.liked === 'true';
-      try {
-        const { data } = liked ? await Api.unlikeReview(button.dataset.likeTrackReview) : await Api.likeReview(button.dataset.likeTrackReview);
-        button.dataset.liked = String(data.liked);
-        button.textContent = `${data.liked ? '♥' : '♡'} ${data.likesCount}`;
-      } catch (error) { showToast(error.message); }
-    }));
-    reviewsEl.querySelectorAll('[data-comments-track-review]').forEach((button) => button.addEventListener('click', async () => {
-      const reviewId = button.dataset.commentsTrackReview;
-      const panel = reviewsEl.querySelector(`[data-track-comments="${CSS.escape(reviewId)}"]`);
-      panel.hidden = !panel.hidden;
-      if (panel.hidden) return;
-      try {
-        const { data: comments } = await Api.reviewComments(reviewId);
-        panel.innerHTML = `${comments.map((comment) => `<p><strong>${escapeHTML(comment.user.name)}:</strong> ${escapeHTML(comment.body)}</p>`).join('') || '<p>Sem comentários ainda.</p>'}<button class="btn btn--ghost btn--sm" data-add-track-comment="${escapeHTML(reviewId)}" type="button">Comentar</button>`;
-        panel.querySelector('[data-add-track-comment]').addEventListener('click', async () => {
-          const body = prompt('Escreva seu comentário:');
-          if (!body) return;
-          try { await Api.commentReview(reviewId, body); button.click(); button.click(); }
-          catch (error) { showToast(error.message); }
+
+    function renderReviews() {
+      reviewsEl.innerHTML = reviews.length ? reviews.map(review => {
+        const name = escapeHTML(review.user?.name || 'Usuário');
+        const mine = loggedIn && review.userId === me.id;
+        return `<article class="review" id="review-${escapeHTML(review.id)}" data-review="${escapeHTML(review.id)}"><div class="review__avatar"><img src="${escapeHTML(review.user?.avatar || '')}" alt=""></div><div><div class="review__head"><strong>${name}</strong>${review.rating ? renderStars(Number(review.rating)) : ''}<time datetime="${escapeHTML(review.date)}">${new Date(review.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(review.body)}</p><div class="review__footer">${loggedIn
+          ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review aria-pressed="${Boolean(review.liked)}" aria-label="Curtir resenha de ${name}: ${Number(review.likesCount || 0)} curtidas"><span aria-hidden="true">${review.liked ? '♥' : '♡'} ${Number(review.likesCount || 0)}</span></button><button class="btn btn--ghost btn--sm" type="button" data-toggle-comments aria-expanded="false" aria-controls="comments-${escapeHTML(review.id)}">Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</button>${mine ? '<button class="btn btn--ghost btn--sm" type="button" data-edit-review>Editar<span class="sr-only"> sua resenha</span></button><button class="btn btn--ghost btn--sm" type="button" data-delete-review>Excluir<span class="sr-only"> sua resenha</span></button>' : ''}`
+          : `<span>${Number(review.likesCount || 0)} curtidas · ${Number(review.commentsCount || 0)} comentários</span>`}</div><div id="comments-${escapeHTML(review.id)}" data-comments-for="${escapeHTML(review.id)}" hidden></div></div></article>`;
+      }).join('') : '<p style="color:var(--text-muted);padding:20px 0">Ainda não há resenhas para esta faixa.</p>';
+    }
+    async function reloadReviews() { reviews = (await Api.trackReviews(track.id)).data; renderReviews(); }
+    renderReviews();
+
+    reviewsEl.addEventListener('click', async event => {
+      const article = event.target.closest('[data-review]');
+      if (!article) return;
+      const reviewId = article.dataset.review;
+      const review = reviews.find(item => String(item.id) === reviewId);
+      if (event.target.closest('[data-like-review]')) {
+        const button = event.target.closest('[data-like-review]');
+        const liked = button.getAttribute('aria-pressed') === 'true';
+        button.disabled = true;
+        try {
+          const { data } = liked ? await Api.unlikeReview(reviewId) : await Api.likeReview(reviewId);
+          review.liked = data.liked; review.likesCount = data.likesCount;
+          button.setAttribute('aria-pressed', String(data.liked));
+          button.setAttribute('aria-label', `Curtir resenha de ${review.user?.name || 'Usuário'}: ${data.likesCount} curtidas`);
+          button.firstElementChild.textContent = `${data.liked ? '♥' : '♡'} ${data.likesCount}`;
+        } catch (error) { showToast(errorMessage(error), 'error'); }
+        finally { button.disabled = false; }
+      } else if (event.target.closest('[data-toggle-comments]')) {
+        const button = event.target.closest('[data-toggle-comments]');
+        const panel = article.querySelector('[data-comments-for]');
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(open));
+        panel.hidden = !open;
+        if (open) await renderComments(panel, reviewId, { loggedIn, onCount: total => { button.querySelector('[data-comment-count]').textContent = total; review.commentsCount = total; } });
+      } else if (event.target.closest('[data-edit-review]')) {
+        const edited = await openDialog({
+          title: 'Editar resenha da faixa',
+          submitLabel: 'Salvar resenha',
+          fields: [{ name: 'body', label: 'Sua resenha', type: 'textarea', value: review.body, required: true, min: 3, max: 5000, rows: 6, requiredMessage: 'Escreva sua resenha.' }],
+          onSubmit: values => Api.updateReview(reviewId, values.body),
         });
-      } catch (error) { panel.innerHTML = `<p role="alert">${escapeHTML(error.message)}</p>`; }
-    }));
-    reviewsEl.querySelectorAll('[data-edit-track-review]').forEach((button) => button.addEventListener('click', async () => {
-      const review = reviews.find((item) => item.id === button.dataset.editTrackReview);
-      const body = prompt('Edite sua resenha:', review?.body || '');
-      if (body === null) return;
-      try { await Api.updateReview(review.id, body); location.reload(); }
-      catch (error) { showToast(error.message); }
-    }));
-    reviewsEl.querySelectorAll('[data-delete-track-review]').forEach((button) => button.addEventListener('click', async () => {
-      if (!confirm('Excluir sua resenha desta faixa?')) return;
-      try { await Api.deleteReview(button.dataset.deleteTrackReview); location.reload(); }
-      catch (error) { showToast(error.message); }
-    }));
+        if (!edited) return;
+        await reloadReviews();
+        document.querySelector(`#review-${CSS.escape(reviewId)} [data-edit-review]`)?.focus();
+        showToast('Resenha atualizada.');
+      } else if (event.target.closest('[data-delete-review]')) {
+        const done = await confirmDialog({ title: 'Excluir sua resenha desta faixa?', message: 'A resenha e seus comentários deixarão de aparecer. Sua nota continua salva.', confirmLabel: 'Excluir resenha', danger: true, onConfirm: () => Api.deleteReview(reviewId) });
+        if (!done) return;
+        await reloadReviews();
+        heading.focus();
+        showToast('Resenha excluída.');
+      }
+    });
   } catch (error) {
-    head.innerHTML = `<p role="alert">${escapeHTML(error.message || 'Não foi possível carregar a faixa.')}</p><a href="search.html?type=songs">Voltar à busca de faixas</a>`;
+    head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Faixa não encontrada.' : errorMessage(error, 'Não foi possível carregar a faixa.'))}</p><a href="search.html?type=songs">Voltar à busca de faixas</a>`;
   }
 });

@@ -227,7 +227,7 @@
 .profile-head__handle{ color: var(--text-muted); font-size: .9rem; margin-top: 2px; }
 .profile-head__bio{ margin-top: 12px; color: var(--text); font-size: .93rem; max-width: 54ch; }
 .profile-head__stats{ display: flex; gap: 26px; margin-top: 16px; }
-.profile-head__stats div{ font-size: .8rem; color: var(--text-muted); }
+.profile-head__stats div, .profile-head__stats li{ font-size: .8rem; color: var(--text-muted); }
 .profile-head__stats strong{ display: block; color: var(--text); font-family: var(--font-display); font-size: 1.3rem; }
 .profile-connections{ display: flex; gap: 22px; padding: 14px 0; color: var(--text-muted); font-size: .85rem; }
 .profile-connections summary{ cursor: pointer; }
@@ -332,3 +332,11 @@
   .result-row{ grid-template-columns: 44px 1fr; }
   .result-row > .btn{ grid-column: 1 / -1; justify-self: start; }
 }
+
+.profile-head__actions{ display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.profile-head__actions .field__error, .profile-head__actions .field__hint{ flex-basis: 100%; margin: 0; }
+.list-grid__actions{ display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.list-grid__note{ font-size: .8rem; color: var(--text-muted); margin-top: 6px; }
+.tabs button:focus-visible, .search-tabs button:focus-visible{ outline-offset: -2px; }
+.year-switch button[aria-pressed="true"]{ color: var(--amber); border-color: var(--amber); }
+.review__footer{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

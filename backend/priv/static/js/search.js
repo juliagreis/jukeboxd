@@ -10,11 +10,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const validTabs = ['albums', 'songs', 'artists', 'users', 'lists'];
   const state = { tab: validTabs.includes(qs('type')) ? qs('type') : 'albums', query: qs('q') || '', genre: '', sort: 'relevance', page: 1 };
   if (state.query) input.value = state.query;
-  tabs.forEach(button => {
-    const active = button.dataset.tab === state.tab;
-    button.classList.toggle('is-active', active);
-    button.setAttribute('aria-selected', String(active));
-  });
+  const tablist = document.querySelector('.search-tabs[role="tablist"]');
+  resultsEl.setAttribute('aria-live', 'polite');
+  resultsEl.tabIndex = -1;
   let requestId = 0;
 
   const sortOptions = {
@@ -29,27 +27,26 @@ document.addEventListener('DOMContentLoaded', () => {
     genreGroup.hidden = state.tab !== 'albums';
     const options = sortOptions[state.tab] || sortOptions.albums;
     if (!options.some(([value]) => value === state.sort)) state.sort = options[0][0];
-    sortChipsEl.innerHTML = options.map(([value, label]) => `<button class="chip ${state.sort === value ? 'is-on' : ''}" data-sort="${value}" type="button">${label}</button>`).join('');
+    sortChipsEl.innerHTML = options.map(([value, label]) => `<button class="chip ${state.sort === value ? 'is-on' : ''}" data-sort="${value}" type="button" aria-pressed="${state.sort === value}">${label}</button>`).join('');
   }
   updateFilters();
 
   Api.genres().then(({ data }) => {
-    genreChipsEl.innerHTML = data.map(g => `<button class="chip" data-genre="${escapeHTML(g)}">${escapeHTML(g)}</button>`).join('');
-  }).catch(() => { genreChipsEl.textContent = 'Não foi possível carregar gêneros.'; });
+    genreChipsEl.innerHTML = data.map(g => `<button class="chip ${state.genre === g ? 'is-on' : ''}" data-genre="${escapeHTML(g)}" type="button" aria-pressed="${state.genre === g}">${escapeHTML(g)}</button>`).join('');
+  }).catch(() => { genreChipsEl.innerHTML = '<span role="alert">Não foi possível carregar gêneros.</span>'; });
 
-  tabs.forEach(btn => btn.addEventListener('click', () => {
-    tabs.forEach(b => { b.classList.remove('is-active'); b.setAttribute('aria-selected', 'false'); });
-    btn.classList.add('is-active'); btn.setAttribute('aria-selected', 'true');
+  const initialTab = [...tabs].find(button => button.dataset.tab === state.tab);
+  setupTabs(tablist, { region: resultsEl, initial: initialTab, onChange: btn => {
     state.tab = btn.dataset.tab;
     state.page = 1;
     updateFilters();
     render();
-  }));
+  } });
   genreChipsEl.addEventListener('click', e => {
     const chip = e.target.closest('.chip'); if (!chip) return;
     state.genre = state.genre === chip.dataset.genre ? '' : chip.dataset.genre;
     state.page = 1;
-    genreChipsEl.querySelectorAll('.chip').forEach(c => c.classList.toggle('is-on', c.dataset.genre === state.genre));
+    genreChipsEl.querySelectorAll('.chip').forEach(c => { const on = c.dataset.genre === state.genre; c.classList.toggle('is-on', on); c.setAttribute('aria-pressed', String(on)); });
     render();
   });
   sortChipsEl.addEventListener('click', (event) => {
@@ -70,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (id !== requestId) return;
       const values = response.data[state.tab] || [];
       const templates = {
-        albums: a => `<a class="result-row is-album" href="album.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.cover)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${escapeHTML(a.artist)} · ${a.year || '—'} · ${escapeHTML(a.genre || '')} · ${renderStars(Number(a.rating || 0))}</div></div><span class="pill">Álbum</span></a>`,
+        albums: a => `<a class="result-row is-album" href="album.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.cover)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${escapeHTML(a.artist)} · ${escapeHTML(a.year || '—')} · ${escapeHTML(a.genre || '')} · ${renderStars(Number(a.rating || 0))}</div></div><span class="pill">Álbum</span></a>`,
         artists: a => `<a class="result-row" href="artist.html?id=${encodeURIComponent(a.id)}"><div class="cover" style="border-radius:50%"><img src="${escapeHTML(a.image)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.name)}</div></div><span class="pill">Artista</span></a>`,
         songs: a => `<a class="result-row is-song" href="track.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.album.cover)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${escapeHTML(a.album.artist)} · ${escapeHTML(a.album.title)} · ${escapeHTML(a.len || '')}</div></div><span class="pill">Faixa</span></a>`,
         users: a => `<a class="result-row" href="profile.html?handle=${encodeURIComponent(a.handle)}"><div class="cover" style="border-radius:50%"><img src="${escapeHTML(a.avatar)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.name)}</div><div class="result-row__meta">${escapeHTML(a.handle)}</div></div><span class="pill">Pessoa</span></a>`,
@@ -87,6 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.page = Number(button.dataset.searchPage);
         render();
         document.getElementById('main').scrollIntoView({ behavior: 'smooth' });
+        resultsEl.focus({ preventScroll: true });
       }));
     } catch (error) {
       if (id === requestId) resultsEl.innerHTML = `<div class="card" role="alert" style="padding:32px;text-align:center">${escapeHTML(error.message || 'Falha ao buscar.')} <button class="btn btn--ghost" id="retry-search">Tentar novamente</button></div>`;

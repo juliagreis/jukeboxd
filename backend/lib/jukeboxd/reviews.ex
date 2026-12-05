@@ -303,7 +303,7 @@ defmodule Jukeboxd.Reviews do
       )
 
     track_reviews =
-      list_track_reviews_by_user(user_id, %{"limit" => Integer.to_string(fetch_limit)}, viewer_id)
+      track_reviews_by_user(user_id, viewer_id, fetch_limit, 0)
 
     (album_reviews ++ track_reviews)
     |> Enum.sort_by(& &1.review.inserted_at, {:desc, DateTime})
@@ -313,7 +313,12 @@ defmodule Jukeboxd.Reviews do
 
   def list_track_reviews_by_user(user_id, params \\ %{}, viewer_id \\ nil) do
     {limit, offset} = Pagination.limit_offset(params, 20)
+    track_reviews_by_user(user_id, viewer_id, limit, offset)
+  end
 
+  # `limit` não é limitado a 100 aqui: a mescla com resenhas de álbum precisa de
+  # `limit + offset` linhas para paginar corretamente além da quinta página.
+  defp track_reviews_by_user(user_id, viewer_id, limit, offset) do
     Repo.all(
       from(r in Review,
         join: u in assoc(r, :user),

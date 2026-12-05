@@ -1,1 +1,11 @@
-{application,phoenix_template,[{modules,['Elixir.Phoenix.Template','Elixir.Phoenix.Template.EExEngine','Elixir.Phoenix.Template.Engine','Elixir.Phoenix.Template.ExsEngine']},{optional_applications,[phoenix_html]},{applications,[kernel,stdlib,elixir,eex,phoenix_html]},{description,"Template rendering for Phoenix"},{registered,[]},{vsn,"1.1.0"}]}.
+{application,phoenix_template,
+             [{config_mtime,1796491013},
+              {optional_applications,[phoenix_html]},
+              {applications,[kernel,stdlib,elixir,eex,phoenix_html]},
+              {description,"Template rendering for Phoenix"},
+              {modules,['Elixir.Phoenix.Template',
+                        'Elixir.Phoenix.Template.EExEngine',
+                        'Elixir.Phoenix.Template.Engine',
+                        'Elixir.Phoenix.Template.ExsEngine']},
+              {registered,[]},
+              {vsn,"1.1.0"}]}.

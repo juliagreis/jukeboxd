@@ -23,6 +23,7 @@ defmodule JukeboxdWeb.StatsController do
 
   defp parse_year(_value, default), do: default
 
-  defp bounded_year(year, _default) when year >= 1900 and year <= 9999, do: year
+  # `Library.stats/2` consulta até 1º de janeiro de `year + 1`; 9999 + 1 não é uma data válida.
+  defp bounded_year(year, _default) when year >= 1900 and year <= 9998, do: year
   defp bounded_year(_year, default), do: default
 end

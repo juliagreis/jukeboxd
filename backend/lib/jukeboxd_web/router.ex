@@ -7,6 +7,12 @@ defmodule JukeboxdWeb.Router do
     plug(:protect_from_forgery, with: :null_session)
     plug(JukeboxdWeb.Plugs.AuthRateLimit)
     plug(JukeboxdWeb.Plugs.FetchCurrentUser)
+    plug(JukeboxdWeb.Plugs.ActionRateLimit)
+  end
+
+  # A raiz do site: o Plug.Static serve só arquivos pelo nome, então "/" vai para a home.
+  scope "/", JukeboxdWeb do
+    get("/", PageController, :home)
   end
 
   pipeline :authenticated do

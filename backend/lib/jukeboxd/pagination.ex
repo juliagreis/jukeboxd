@@ -60,7 +60,8 @@ defmodule Jukeboxd.Pagination do
   defp to_int(value, default) when is_binary(value) do
     case Integer.parse(value) do
       {n, ""} -> n
-      :error -> default
+      # "5abc" ou texto qualquer: usa o padrão em vez de lançar CaseClauseError (500)
+      _ -> default
     end
   end
 

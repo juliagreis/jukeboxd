@@ -32,6 +32,7 @@ config :phoenix,
 
 config :jukeboxd,
   music_brainz_client: Jukeboxd.MusicBrainzMock,
-  auth_rate_limit: [ip_limit: 1_000, email_limit: 1_000, scale_ms: 60_000]
+  auth_rate_limit: [ip_limit: 1_000, email_limit: 1_000, scale_ms: 60_000],
+  action_rate_limit: [write_limit: 1_000, search_limit: 1_000, scale_ms: 60_000]
 
 config :jukeboxd, Oban, testing: :manual

@@ -27,9 +27,9 @@ defmodule Jukeboxd.Accounts.User do
     |> validate_format(:email, @email_format, message: "informe um e-mail válido")
     |> validate_length(:email, max: 160)
     |> validate_length(:password,
-      min: 6,
+      min: 8,
       max: 100,
-      message: "deve ter entre 6 e 100 caracteres"
+      message: "deve ter entre 8 e 100 caracteres"
     )
     |> unique_constraint(:email, message: "já está em uso")
     |> unique_constraint(:handle, message: "já está em uso")
@@ -54,7 +54,7 @@ defmodule Jukeboxd.Accounts.User do
     user
     |> cast(attrs, [:password])
     |> validate_required([:password], message: "não pode ficar em branco")
-    |> validate_length(:password, min: 6, max: 100, message: "deve ter entre 6 e 100 caracteres")
+    |> validate_length(:password, min: 8, max: 100, message: "deve ter entre 8 e 100 caracteres")
     |> hash_password()
   end
 

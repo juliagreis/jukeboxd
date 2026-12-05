@@ -1,7 +1,8 @@
 /* ==========================================================================
    Jukeboxd — data.js
-   Legacy demo fixtures retained for reference only. App pages no longer load
-   this file; the Phoenix/Elixir API is the source of truth.
+   Mock/local data layer. In production this is replaced by calls to the
+   Phoenix/Elixir API (see README). Kept as plain JS objects + a tiny
+   localStorage-backed store so the front end is fully clickable on its own.
    ========================================================================== */
 
 const PLACEHOLDER = (seed, w = 400, h = 400) =>

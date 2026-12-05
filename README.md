@@ -8,9 +8,15 @@ Consulte [`backend/SETUP_BACKEND.md`](backend/SETUP_BACKEND.md) para preparar Po
 
 ## Estado e próximos passos
 
-O backend já implementa autenticação por sessão, catálogo e várias operações sociais. A integração das páginas ainda está incompleta: telas como início, busca, álbum, perfil, listas e estatísticas mantêm dependências de dados fictícios. O checklist atualizado, revisado contra as rotas e os scripts atuais, está em [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
+As telas principais (início, busca, álbum, faixa, artista, perfil, listas, estatísticas, login e cadastro) leem e gravam pela API Phoenix; não há mais dados fictícios nas páginas. O checklist atualizado, revisado contra as rotas e os scripts atuais, está em [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
 
 ## Estrutura
 
 - `backend/` — aplicação Phoenix, API, banco, migrações, seeds e arquivos estáticos servidos localmente.
-- `html/`, `css/`, `js/` — cópias do frontend original. A interface servida pelo Phoenix está em `backend/priv/static/`; mantenha isso em mente ao editar até a duplicação ser removida/automatizada.
+- `html/`, `css/`, `js/` — **fonte editável** do frontend. As páginas usam caminhos relativos à raiz (`css/main.css`, `js/api.js`), sem `../`.
+- `backend/priv/static/` — cópia servida pelo Phoenix. **Não edite à mão:** depois de alterar `html/`, `css/` ou `js/`, rode no PowerShell, a partir da raiz do projeto:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1          # sincroniza
+powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1 -Check   # só verifica (código de saída 1 se houver diferença)
+```

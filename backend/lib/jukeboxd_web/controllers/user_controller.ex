@@ -1,7 +1,7 @@
 defmodule JukeboxdWeb.UserController do
   use JukeboxdWeb, :controller
 
-  alias Jukeboxd.{Accounts, Library, Reviews}
+  alias Jukeboxd.{Accounts, Library, Pagination, Reviews}
   alias JukeboxdWeb.Serializers
   alias JukeboxdWeb.AvatarStorage
 
@@ -30,7 +30,12 @@ defmodule JukeboxdWeb.UserController do
 
   @doc "PATCH /api/me  {name, handle, bio, avatarUrl}"
   def update(conn, params) do
-    attrs = Map.put_new(params, "avatar_url", params["avatarUrl"])
+    # Só altera o avatar quando o cliente envia `avatarUrl`; sem isso, editar nome/handle/bio
+    # gravaria `avatar_url: nil` e apagaria a foto atual.
+    attrs =
+      if Map.has_key?(params, "avatarUrl"),
+        do: Map.put_new(params, "avatar_url", params["avatarUrl"]),
+        else: params
 
     with {:ok, user} <- Accounts.update_profile(conn.assigns.current_user, attrs) do
       json(conn, %{data: Serializers.me(user)})
@@ -56,25 +61,46 @@ defmodule JukeboxdWeb.UserController do
 
   def upload_avatar(_conn, _params), do: {:error, :invalid_avatar}
 
-  @doc "GET /api/users/:handle/diary"
-  def diary(conn, %{"handle" => handle}) do
+  @doc "GET /api/users/:handle/diary?page=&limit= — devolve `hasMore` para o \"carregar mais\""
+  def diary(conn, %{"handle" => handle} = params) do
     with {:ok, user} <- fetch_user(handle) do
-      album_entries = user.id |> Library.list_diary() |> Enum.map(&Serializers.diary_entry/1)
+      {limit, offset} = Pagination.limit_offset(params, 30)
+      # busca limit + offset + 1 de cada origem; o item extra indica se há próxima página
+      fetch = limit + offset + 1
+
+      album_entries =
+        user.id |> Library.list_diary(fetch) |> Enum.map(&Serializers.diary_entry/1)
 
       track_entries =
-        user.id |> Library.list_track_diary() |> Enum.map(&Serializers.track_diary_entry/1)
+        user.id |> Library.list_track_diary(fetch) |> Enum.map(&Serializers.track_diary_entry/1)
 
-      entries = Enum.sort_by(album_entries ++ track_entries, & &1.date, :desc)
-      json(conn, %{data: entries})
+      {page_entries, rest} =
+        (album_entries ++ track_entries)
+        |> Enum.sort_by(& &1.date, :desc)
+        |> Enum.drop(offset)
+        |> Enum.split(limit)
+
+      json(conn, %{data: page_entries, hasMore: rest != []})
     end
   end
 
   @doc "GET /api/users/:handle/reviews"
   def reviews(conn, %{"handle" => handle} = params) do
     with {:ok, user} <- fetch_user(handle) do
-      entries = Reviews.list_reviews_by_user(user.id, params, viewer_id(conn))
+      viewer = viewer_id(conn)
+      {limit, offset} = Pagination.limit_offset(params, 20)
+      entries = Reviews.list_reviews_by_user(user.id, params, viewer)
+
+      # uma consulta de 1 item logo após a página indica se há mais resenhas
+      has_more =
+        Reviews.list_reviews_by_user(
+          user.id,
+          %{"limit" => "1", "page" => Integer.to_string(offset + limit + 1)},
+          viewer
+        ) != []
 
       json(conn, %{
+        hasMore: has_more,
         data:
           Enum.map(entries, fn entry ->
             if entry.review.track_id,

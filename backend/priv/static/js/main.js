@@ -1,21 +1,37 @@
 /* ==========================================================================
    Jukeboxd — main.js
-   Shared behaviour + render helpers loaded on every page (after api.js).
+   Comportamento compartilhado carregado em todas as páginas (depois de api.js):
+   navegação, sessão, toast, estrelas, erros por campo, diálogos acessíveis,
+   abas (ARIA) e comentários.
    ========================================================================== */
 
-/* ---- mobile nav toggle ------------------------------------------------ */
 window.JukeboxdSessionReady = Promise.resolve(null);
+
+/* ---- menu mobile + sessão ---------------------------------------------- */
 document.addEventListener('DOMContentLoaded', () => {
   const toggle = document.querySelector('.nav__toggle');
   const links = document.querySelector('.nav__links');
   if (toggle && links) {
-    toggle.addEventListener('click', () => {
-      const open = links.classList.toggle('is-open');
+    if (!links.id) links.id = 'nav-links';
+    toggle.setAttribute('aria-controls', links.id);
+    const setOpen = open => {
+      links.classList.toggle('is-open', open);
       toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+    };
+    toggle.addEventListener('click', () => setOpen(!links.classList.contains('is-open')));
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && links.classList.contains('is-open')) { setOpen(false); toggle.focus(); }
     });
   }
 
-  // A sessão é a fonte de verdade; o mock continua apenas nas telas ainda não migradas.
+  // Marca o link da página atual para leitores de tela e para o estilo.
+  const here = location.pathname.split('/').pop() || 'index.html';
+  document.querySelectorAll('.nav__links a').forEach(link => {
+    if (link.getAttribute('href') === here) { link.classList.add('is-active'); link.setAttribute('aria-current', 'page'); }
+  });
+
+  // A sessão (cookie HttpOnly) é a fonte de verdade; as telas esperam esta promessa.
   if (window.Api) {
     window.JukeboxdSessionReady = Api.me().then(({ user }) => {
       Session.save(user);
@@ -29,40 +45,76 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelectorAll('[data-auth-visitor]').forEach(el => { el.hidden = false; });
       return null;
     });
-    document.querySelectorAll('[data-logout]').forEach(button => button.addEventListener('click', async () => { await Api.logout(); location.href = 'index.html'; }));
+    document.querySelectorAll('[data-logout]').forEach(button => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await Api.logout(); location.href = 'index.html'; }
+      catch (error) { button.disabled = false; showToast(errorMessage(error, 'Não foi possível sair. Tente novamente.'), 'error'); }
+    }));
   }
-
 });
 
-/* ---- toast -------------------------------------------------------------
-   showToast('Adicionado aos favoritos') */
-let toastTimer = null;
-
+/* ---- util --------------------------------------------------------------- */
 function escapeHTML(value) {
   const node = document.createElement('span');
   node.textContent = value == null ? '' : String(value);
   return node.innerHTML;
 }
-function showToast(message) {
+
+function qs(name) {
+  return new URLSearchParams(window.location.search).get(name);
+}
+
+/** Mensagem legível a partir de um ApiError (primeiro erro de campo, se houver). */
+function errorMessage(error, fallback = 'Algo deu errado. Tente novamente.') {
+  if (!error) return fallback;
+  if (error.errors) {
+    const first = Object.values(error.errors).flat().find(Boolean);
+    if (first) return String(first);
+  }
+  return error.message || fallback;
+}
+
+/** Desabilita um botão durante uma ação assíncrona e restaura o texto depois. */
+function setBusy(button, busy, busyLabel) {
+  if (!button) return;
+  if (busy) {
+    button.dataset.idleLabel = button.textContent;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    if (busyLabel) button.textContent = busyLabel;
+  } else {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+    if (button.dataset.idleLabel) { button.textContent = button.dataset.idleLabel; delete button.dataset.idleLabel; }
+  }
+}
+
+/* ---- toast (aria-live) ---------------------------------------------------
+   showToast('Adicionado aos favoritos')  |  showToast('Falhou', 'error') */
+let toastTimer = null;
+function showToast(message, type = 'info') {
   let el = document.querySelector('.toast');
   if (!el) {
     el = document.createElement('div');
     el.className = 'toast';
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-live', 'polite');
     document.body.appendChild(el);
   }
-  el.textContent = message;
+  const isError = type === 'error';
+  el.setAttribute('role', isError ? 'alert' : 'status');
+  el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+  el.classList.toggle('toast--error', isError);
+  el.textContent = '';
+  // Recoloca o texto no próximo quadro para que leitores de tela anunciem repetições.
+  requestAnimationFrame(() => { el.textContent = message; });
   el.classList.add('is-visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2400);
+  toastTimer = setTimeout(() => el.classList.remove('is-visible'), isError ? 5000 : 2800);
 }
 
-/* ---- star icon svg ------------------------------------------------------ */
+/* ---- estrelas ------------------------------------------------------------ */
 function starSVG(fillPct) {
-  // fillPct: 0-100, used for the clip of a single star
   const id = 'sg' + Math.random().toString(36).slice(2, 9);
-  return `<svg viewBox="0 0 20 20" aria-hidden="true">
+  return `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
     <defs><clipPath id="${id}"><rect x="0" y="0" width="${fillPct / 5}" height="20"/></clipPath></defs>
     <path d="M10 1.5l2.6 5.4 5.9.7-4.3 4.1 1.1 5.9L10 14.8l-5.3 2.8 1.1-5.9L1.5 7.6l5.9-.7z"
       fill="none" stroke="currentColor" stroke-width="1" opacity=".35"/>
@@ -71,51 +123,81 @@ function starSVG(fillPct) {
   </svg>`;
 }
 
-/** renderStars(4.5) -> HTML markup of 5 stars, partially filled */
+/** renderStars(4.5) -> HTML de 5 estrelas parcialmente preenchidas */
 function renderStars(rating) {
+  const value = Number(rating) || 0;
   const stars = [];
-  for (let i = 0; i < 5; i++) {
-    const pct = Math.max(0, Math.min(100, (rating - i) * 100));
-    stars.push(starSVG(pct));
-  }
-  return `<span class="stars" aria-label="${rating.toFixed(1)} de 5 estrelas">${stars.join('')}</span>`;
+  for (let i = 0; i < 5; i++) stars.push(starSVG(Math.max(0, Math.min(100, (value - i) * 100))));
+  return `<span class="stars" role="img" aria-label="${value.toFixed(1).replace('.', ',')} de 5 estrelas">${stars.join('')}</span>`;
 }
 
-/* ---- interactive rating input --------------------------------------------
-   buildRatingInput(container, initial, onChange) */
-function buildRatingInput(container, initial = 0, onChange = () => {}) {
+/* ---- entrada de nota -------------------------------------------------------
+   buildRatingInput(container, inicial, onChange) -> { setValue(v) }
+   Mouse: metade esquerda da estrela = meia nota. Teclado: Enter/Espaço grava a
+   estrela inteira; setas mudam em passos de meia estrela (gravam após 600 ms). */
+function buildRatingInput(container, initial = 0, onChange = () => {}, label = 'Sua nota') {
   container.classList.add('rating-input');
+  container.setAttribute('role', 'group');
+  container.setAttribute('aria-label', label);
   container.innerHTML = '';
-  let current = initial;
+  let current = Number(initial) || 0;
+  let commitTimer = null;
   const buttons = [];
-  for (let i = 1; i <= 5; i++) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('aria-label', `Avaliar com até ${i} estrela${i > 1 ? 's' : ''}; clique na metade esquerda para ${i - 0.5}`);
-    b.innerHTML = `<svg viewBox="0 0 20 20"><path d="M10 1.5l2.6 5.4 5.9.7-4.3 4.1 1.1 5.9L10 14.8l-5.3 2.8 1.1-5.9L1.5 7.6l5.9-.7z" fill="currentColor"/></svg>`;
-    b.addEventListener('click', event => {
-      const bounds = b.getBoundingClientRect();
-      current = Math.max(0.5, i - (event.clientX < bounds.left + bounds.width / 2 ? 0.5 : 0));
-      paint();
-      onChange(current);
-      showToast(`Nota registrada: ${current.toFixed(1)} de 5`);
-    });
-    container.appendChild(b);
-    buttons.push(b);
-  }
+  const status = document.createElement('span');
+  status.className = 'sr-only';
+  status.setAttribute('role', 'status');
+
+  const describe = () => (current ? `Nota ${String(current).replace('.', ',')} de 5` : 'Sem nota');
   function paint() {
     buttons.forEach((b, idx) => {
       const value = idx + 1;
       b.classList.toggle('is-on', current >= value);
       b.classList.toggle('is-half', current >= value - 0.5 && current < value);
+      b.setAttribute('aria-pressed', String(current >= value));
     });
+    container.dataset.value = String(current);
   }
+  function commit(value, { immediate = true } = {}) {
+    current = value;
+    paint();
+    status.textContent = describe();
+    clearTimeout(commitTimer);
+    if (immediate) onChange(current);
+    else commitTimer = setTimeout(() => onChange(current), 600);
+  }
+
+  for (let i = 1; i <= 5; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', `${i} estrela${i > 1 ? 's' : ''}`);
+    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 1.5l2.6 5.4 5.9.7-4.3 4.1 1.1 5.9L10 14.8l-5.3 2.8 1.1-5.9L1.5 7.6l5.9-.7z" fill="currentColor"/></svg>';
+    b.addEventListener('click', event => {
+      // event.detail === 0: ativação por teclado (sem posição do ponteiro) -> estrela inteira.
+      const pointer = event.detail > 0 && event.clientX > 0;
+      const bounds = b.getBoundingClientRect();
+      const half = pointer && event.clientX < bounds.left + bounds.width / 2;
+      commit(Math.max(0.5, i - (half ? 0.5 : 0)));
+    });
+    b.addEventListener('keydown', event => {
+      const step = { ArrowRight: 0.5, ArrowUp: 0.5, ArrowLeft: -0.5, ArrowDown: -0.5 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      commit(Math.min(5, Math.max(0.5, (current || 0) + step)), { immediate: false });
+    });
+    container.appendChild(b);
+    buttons.push(b);
+  }
+  container.appendChild(status);
   paint();
+  return {
+    setValue(value) { current = Number(value) || 0; clearTimeout(commitTimer); paint(); status.textContent = describe(); },
+  };
 }
 
-/* ---- card builders -------------------------------------------------- */
+/* ---- cartão de álbum ------------------------------------------------------ */
 function albumTileHTML(album) {
-  const safeId = encodeURIComponent(String(album.id));
+  // encodeURIComponent não escapa o apóstrofo, que fecharia a string JS do onerror
+  const safeId = encodeURIComponent(String(album.id)).replace(/'/g, '%27');
   const fallback = `https://picsum.photos/seed/album-${safeId}/500/500`;
   return `
   <a class="album-tile" href="album.html?id=${safeId}">
@@ -126,6 +208,292 @@ function albumTileHTML(album) {
   </a>`;
 }
 
-function qs(name) {
-  return new URLSearchParams(window.location.search).get(name);
+/* ==========================================================================
+   Erros e validação por campo
+   Convenção: cada controle tem um <span class="field__error" id="<id>-error">.
+   Se não existir, é criado. O erro é ligado ao campo por aria-describedby e
+   aria-invalid; o primeiro campo inválido recebe o foco (o leitor de tela lê
+   a mensagem). Erros gerais vão em <p data-form-error role="alert">.
+   ========================================================================== */
+function fieldErrorElement(input) {
+  const id = `${input.id}-error`;
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement('span');
+    el.id = id;
+    el.className = 'field__error';
+    (input.closest('.field') || input.parentNode).appendChild(el);
+  }
+  return el;
+}
+
+function setFieldError(input, message) {
+  if (!input) return;
+  if (!input.id) input.id = 'f-' + Math.random().toString(36).slice(2, 8);
+  const el = fieldErrorElement(input);
+  const ids = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+  el.textContent = message || '';
+  if (message) {
+    input.setAttribute('aria-invalid', 'true');
+    ids.add(el.id);
+  } else {
+    input.removeAttribute('aria-invalid');
+    ids.delete(el.id);
+  }
+  if (ids.size) input.setAttribute('aria-describedby', [...ids].join(' '));
+  else input.removeAttribute('aria-describedby');
+}
+
+function setFormError(form, message) {
+  let el = form.querySelector('[data-form-error]');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'form-error';
+    el.setAttribute('data-form-error', '');
+    el.setAttribute('role', 'alert');
+    form.insertBefore(el, form.firstChild);
+  }
+  el.textContent = message || '';
+  el.hidden = !message;
+}
+
+function clearFormErrors(form) {
+  form.querySelectorAll('[aria-invalid="true"]').forEach(input => setFieldError(input, ''));
+  form.querySelectorAll('.field__error').forEach(el => { el.textContent = ''; });
+  const general = form.querySelector('[data-form-error]');
+  if (general) { general.textContent = ''; general.hidden = true; }
+}
+
+/** Mostra os erros 422 da API ({campo: [msg]}) no campo certo; o resto vai ao erro geral.
+ *  aliases: { campo_na_api: 'name_do_input' }. Retorna o primeiro input inválido. */
+function applyApiErrors(form, error, aliases = {}) {
+  let first = null;
+  const unmatched = [];
+  const entries = error && error.errors ? Object.entries(error.errors) : [];
+  entries.forEach(([key, messages]) => {
+    const name = aliases[key] || key.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+    const input = form.querySelector(`[name="${CSS.escape(name)}"]`) || form.querySelector(`[name="${CSS.escape(key)}"]`);
+    const text = [].concat(messages).join(' ');
+    if (input) { setFieldError(input, text); first = first || input; }
+    else unmatched.push(text);
+  });
+  if (!entries.length || unmatched.length) setFormError(form, unmatched.join(' ') || errorMessage(error));
+  if (first) first.focus();
+  return first;
+}
+
+/** Valida um conjunto de campos: [{input, required, min, max, test, message}]. */
+function validateInputs(rules) {
+  let first = null;
+  rules.forEach(rule => {
+    const value = (rule.input.value || '').trim();
+    let message = '';
+    if (rule.required && !value) message = rule.requiredMessage || 'Preencha este campo.';
+    else if (value && rule.min && value.length < rule.min) message = `Use pelo menos ${rule.min} caracteres.`;
+    else if (value && rule.max && value.length > rule.max) message = `Use no máximo ${rule.max} caracteres.`;
+    else if (value && rule.test && !rule.test(value)) message = rule.message || 'Valor inválido.';
+    setFieldError(rule.input, message);
+    if (message && !first) first = rule.input;
+  });
+  if (first) first.focus();
+  return !first;
+}
+
+/* ==========================================================================
+   Diálogos acessíveis (substituem prompt/confirm/alert)
+   openDialog({title, description, fields, submitLabel, danger, onSubmit})
+     -> Promise: resultado de onSubmit (ou valores) ao concluir; null se cancelado.
+   fields: [{name, label, type:'text'|'textarea'|'select', value, required,
+             min, max, hint, placeholder, options:[[valor,rótulo]], autocomplete}]
+   - role="dialog" + aria-modal, foco preso, Esc fecha, foco volta ao botão de origem.
+   - erros 422 da API aparecem no campo; os demais, em <p role="alert">.
+   ========================================================================== */
+let dialogSeq = 0;
+function openDialog({ title, description = '', fields = [], submitLabel = 'Salvar', cancelLabel = 'Cancelar', danger = false, aliases = {}, onSubmit } = {}) {
+  return new Promise(resolve => {
+    const opener = document.activeElement;
+    const uid = `dlg${++dialogSeq}`;
+    const overlay = document.createElement('div');
+    overlay.className = 'dialog-overlay';
+
+    const fieldHTML = fields.map(f => {
+      const id = `${uid}-${f.name}`;
+      const hint = f.hint ? `<span class="field__hint" id="${id}-hint">${escapeHTML(f.hint)}</span>` : '';
+      const described = f.hint ? ` aria-describedby="${id}-hint"` : '';
+      const common = `id="${id}" name="${escapeHTML(f.name)}"${f.required ? ' aria-required="true"' : ''}${described}`;
+      if (f.type === 'checkbox') return `<div class="field field--check"><label for="${id}"><input type="checkbox" id="${id}" name="${escapeHTML(f.name)}"${f.value ? ' checked' : ''}${described}> <span>${escapeHTML(f.label)}</span></label>${hint}<span class="field__error" id="${id}-error"></span></div>`;
+      let control;
+      if (f.type === 'textarea') control = `<textarea ${common} rows="${f.rows || 4}"${f.max ? ` maxlength="${f.max}"` : ''}${f.placeholder ? ` placeholder="${escapeHTML(f.placeholder)}"` : ''}>${escapeHTML(f.value || '')}</textarea>`;
+      else if (f.type === 'select') control = `<select ${common}>${(f.options || []).map(([v, l]) => `<option value="${escapeHTML(v)}"${String(v) === String(f.value) ? ' selected' : ''}>${escapeHTML(l)}</option>`).join('')}</select>`;
+      else control = `<input type="text" ${common} value="${escapeHTML(f.value || '')}"${f.max ? ` maxlength="${f.max}"` : ''}${f.placeholder ? ` placeholder="${escapeHTML(f.placeholder)}"` : ''}${f.autocomplete ? ` autocomplete="${f.autocomplete}"` : ' autocomplete="off"'}>`;
+      return `<div class="field"><label for="${id}">${escapeHTML(f.label)}${f.required ? ' <span aria-hidden="true">*</span>' : ''}</label>${control}${hint}<span class="field__error" id="${id}-error"></span></div>`;
+    }).join('');
+
+    overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-title"${description ? ` aria-describedby="${uid}-desc"` : ''} tabindex="-1">
+      <form novalidate>
+        <h2 id="${uid}-title">${escapeHTML(title)}</h2>
+        ${description ? `<p class="dialog__desc" id="${uid}-desc">${escapeHTML(description)}</p>` : ''}
+        <p class="form-error" data-form-error role="alert" hidden></p>
+        ${fieldHTML}
+        <div class="dialog__actions">
+          <button type="button" class="btn btn--ghost" data-dialog-cancel>${escapeHTML(cancelLabel)}</button>
+          <button type="submit" class="btn ${danger ? 'btn--danger' : 'btn--primary'}">${escapeHTML(submitLabel)}</button>
+        </div>
+      </form></div>`;
+
+    const box = overlay.querySelector('.dialog');
+    const form = overlay.querySelector('form');
+    const submitButton = form.querySelector('[type="submit"]');
+
+    // Torna o resto da página inerte enquanto o diálogo está aberto.
+    const inerted = [...document.body.children].filter(el => !el.inert && el.tagName !== 'SCRIPT' && !el.classList.contains('toast'));
+    inerted.forEach(el => { el.inert = true; });
+    document.body.appendChild(overlay);
+    document.body.classList.add('has-dialog');
+
+    let closed = false;
+    function close(result) {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKeydown, true);
+      overlay.remove();
+      inerted.forEach(el => { el.inert = false; });
+      document.body.classList.remove('has-dialog');
+      if (opener && document.contains(opener) && typeof opener.focus === 'function') opener.focus();
+      resolve(result);
+    }
+    function onKeydown(event) {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!submitButton.disabled) close(null); return; }
+      if (event.key !== 'Tab') return;
+      const focusable = [...box.querySelectorAll('button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.hidden);
+      if (!focusable.length) return;
+      const firstEl = focusable[0];
+      const lastEl = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === firstEl || document.activeElement === box)) { event.preventDefault(); lastEl.focus(); }
+      else if (!event.shiftKey && document.activeElement === lastEl) { event.preventDefault(); firstEl.focus(); }
+    }
+    document.addEventListener('keydown', onKeydown, true);
+    overlay.addEventListener('mousedown', event => { if (event.target === overlay && !submitButton.disabled) close(null); });
+    form.querySelector('[data-dialog-cancel]').addEventListener('click', () => close(null));
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      clearFormErrors(form);
+      const values = {};
+      const rules = fields.map(f => {
+        const input = form.querySelector(`[name="${CSS.escape(f.name)}"]`);
+        values[f.name] = f.type === 'checkbox' ? input.checked : f.type === 'select' ? input.value : input.value.trim();
+        return f.type === 'select' || f.type === 'checkbox' ? null : { input, required: f.required, min: f.min, max: f.max, test: f.test, message: f.message, requiredMessage: f.requiredMessage };
+      }).filter(Boolean);
+      if (!validateInputs(rules)) return;
+      if (!onSubmit) { close(values); return; }
+      setBusy(submitButton, true, 'Aguarde…');
+      try { close(await onSubmit(values)); }
+      catch (error) { setBusy(submitButton, false); applyApiErrors(form, error, aliases); }
+    });
+
+    const firstField = form.querySelector('input, textarea, select');
+    (firstField || submitButton).focus();
+    if (firstField && firstField.select) firstField.select();
+  });
+}
+
+/** confirmDialog({title, message, confirmLabel, danger, onConfirm}) -> Promise<boolean> */
+function confirmDialog({ title, message = '', confirmLabel = 'Confirmar', danger = false, onConfirm } = {}) {
+  return openDialog({ title, description: message, submitLabel: confirmLabel, danger, onSubmit: async () => { if (onConfirm) await onConfirm(); return true; } }).then(Boolean);
+}
+
+/* ==========================================================================
+   Abas (padrão WAI-ARIA tabs)
+   setupTabs(tablist, { region, onChange, initial })
+   - Sem `region`: cada aba aponta (aria-controls) para um painel [data-panel="x"]
+     com o mesmo valor de data-tab. Setas mudam e ativam a aba.
+   - Com `region`: uma única área de resultados; setas só movem o foco e
+     Enter/Espaço ativam (evita requisições a cada seta).
+   ========================================================================== */
+function setupTabs(tablist, { region = null, onChange = null, initial = null } = {}) {
+  const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+  if (!tabs.length) return null;
+  const base = tablist.id || `tabs${Math.random().toString(36).slice(2, 6)}`;
+  const panelFor = tab => (region ? null : document.querySelector(`[data-panel="${CSS.escape(tab.dataset.tab || '')}"]`));
+  tabs.forEach((tab, i) => {
+    if (!tab.id) tab.id = `${base}-tab-${i}`;
+    tab.type = 'button';
+    const panel = panelFor(tab);
+    if (panel) {
+      if (!panel.id) panel.id = `${base}-panel-${i}`;
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      tab.setAttribute('aria-controls', panel.id);
+    } else if (region) {
+      tab.setAttribute('aria-controls', region.id);
+    }
+  });
+  if (region) region.setAttribute('role', 'tabpanel');
+
+  function select(tab, { focus = false, notify = true } = {}) {
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      const panel = panelFor(t);
+      if (panel) { panel.classList.toggle('is-active', on); panel.hidden = !on; }
+    });
+    if (region) region.setAttribute('aria-labelledby', tab.id);
+    if (focus) tab.focus();
+    if (notify && onChange) onChange(tab);
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', event => {
+      const move = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' }[event.key];
+      if (move === undefined) return;
+      event.preventDefault();
+      const next = move === 'first' ? tabs[0] : move === 'last' ? tabs[tabs.length - 1] : tabs[(index + move + tabs.length) % tabs.length];
+      if (region) { tabs.forEach(t => { t.tabIndex = t === next ? 0 : -1; }); next.focus(); }
+      else select(next, { focus: true });
+    });
+  });
+  const start = (initial && tabs.find(t => t === initial)) || tabs.find(t => t.classList.contains('is-active')) || tabs[0];
+  select(start, { notify: false });
+  return { select, tabs };
+}
+
+/* ==========================================================================
+   Comentários de resenha (álbum e faixa)
+   renderComments(painel, reviewId, { loggedIn, onCount })
+   ========================================================================== */
+async function renderComments(panel, reviewId, { loggedIn = false, onCount = () => {} } = {}) {
+  panel.classList.add('comments');
+  panel.innerHTML = '<p role="status">Carregando comentários…</p>';
+  let comments = [];
+  try { comments = (await Api.reviewComments(reviewId)).data; }
+  catch (error) { panel.innerHTML = `<p role="alert">${escapeHTML(errorMessage(error, 'Não foi possível carregar os comentários.'))}</p>`; return; }
+
+  const uid = `c${reviewId}`;
+  const item = c => `<li><strong>${escapeHTML(c.user?.name || 'Usuário')}</strong> <time datetime="${escapeHTML(c.date || '')}">${c.date ? new Date(c.date).toLocaleDateString('pt-BR') : ''}</time><p>${escapeHTML(c.body)}</p></li>`;
+  panel.innerHTML = `<ul class="comments__list" aria-label="Comentários">${comments.map(item).join('')}</ul><p class="comments__empty" ${comments.length ? 'hidden' : ''}>Sem comentários ainda.</p>${loggedIn ? `<form class="comments__form" novalidate><div class="field"><label for="${uid}-body">Novo comentário</label><textarea id="${uid}-body" name="body" rows="2" maxlength="1000" aria-required="true"></textarea><span class="field__error" id="${uid}-body-error"></span></div><button class="btn btn--primary btn--sm" type="submit">Comentar</button></form>` : '<p class="comments__hint"><a href="login.html">Entre</a> para comentar.</p>'}`;
+  const list = panel.querySelector('.comments__list');
+  const empty = panel.querySelector('.comments__empty');
+  panel.querySelector('form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const input = form.elements.body;
+    clearFormErrors(form);
+    if (!validateInputs([{ input, required: true, requiredMessage: 'Escreva um comentário.', max: 1000 }])) return;
+    const button = form.querySelector('[type="submit"]');
+    setBusy(button, true, 'Enviando…');
+    try {
+      const { data } = await Api.commentReview(reviewId, input.value.trim());
+      list.insertAdjacentHTML('beforeend', item(data));
+      empty.hidden = true;
+      input.value = '';
+      comments.push(data);
+      onCount(comments.length);
+      showToast('Comentário publicado.');
+      input.focus();
+    } catch (error) { applyApiErrors(form, error); }
+    finally { setBusy(button, false); }
+  });
 }

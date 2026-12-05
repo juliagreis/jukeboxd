@@ -77,7 +77,7 @@ defmodule Jukeboxd.Catalog.Sync do
           returning: true
         )
 
-      genre = genre.id && genre || Repo.get_by!(Genre, name: name)
+      genre = (genre.id && genre) || Repo.get_by!(Genre, name: name)
 
       Repo.insert!(%AlbumGenre{album_id: album_id, genre_id: genre.id},
         on_conflict: :nothing,
@@ -152,7 +152,8 @@ defmodule Jukeboxd.Catalog.Sync do
             end
 
           Enum.each(rows, fn {row, position} ->
-            safe_mbid = if row.mbid && !MapSet.member?(taken_mbids, row.mbid), do: row.mbid, else: nil
+            safe_mbid =
+              if row.mbid && !MapSet.member?(taken_mbids, row.mbid), do: row.mbid, else: nil
 
             attrs = [
               album_id: album.id,
@@ -164,15 +165,16 @@ defmodule Jukeboxd.Catalog.Sync do
             ]
 
             Repo.insert!(struct(Track, attrs),
-              on_conflict:
-                {:replace, [:disc_number, :title, :length_ms, :mbid, :updated_at]},
+              on_conflict: {:replace, [:disc_number, :title, :length_ms, :mbid, :updated_at]},
               conflict_target: [:album_id, :position]
             )
           end)
 
           count = length(rows)
 
-          Repo.delete_all(from(t in Track, where: t.album_id == ^album.id and t.position > ^count))
+          Repo.delete_all(
+            from(t in Track, where: t.album_id == ^album.id and t.position > ^count)
+          )
 
           album
           |> Ecto.Changeset.change(tracks_count: count)

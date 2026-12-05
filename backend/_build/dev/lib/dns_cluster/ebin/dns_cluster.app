@@ -1,1 +1,8 @@
-{application,dns_cluster,[{modules,['Elixir.DNSCluster','Elixir.DNSCluster.Resolver']},{optional_applications,[]},{applications,[kernel,stdlib,elixir,logger]},{description,"Simple DNS clustering for distributed Elixir nodes"},{registered,[]},{vsn,"0.2.0"}]}.
+{application,dns_cluster,
+             [{config_mtime,1796491000},
+              {optional_applications,[]},
+              {applications,[kernel,stdlib,elixir,logger]},
+              {description,"Simple DNS clustering for distributed Elixir nodes"},
+              {modules,['Elixir.DNSCluster','Elixir.DNSCluster.Resolver']},
+              {registered,[]},
+              {vsn,"0.2.0"}]}.

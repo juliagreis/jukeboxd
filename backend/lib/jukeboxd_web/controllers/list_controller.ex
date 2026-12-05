@@ -52,7 +52,7 @@ defmodule JukeboxdWeb.ListController do
   end
 
   def create(conn, params) do
-    with {:ok, list} <- Lists.create(conn.assigns.current_user, params) do
+    with {:ok, list} <- Lists.create(conn.assigns.current_user, normalize_params(params)) do
       conn |> put_status(:created) |> json(%{data: serialize(list)})
     end
   end
@@ -61,7 +61,7 @@ defmodule JukeboxdWeb.ListController do
     user = conn.assigns.current_user
 
     with {:ok, list} <- Lists.fetch(id, user),
-         {:ok, list} <- Lists.update(list, user, params) do
+         {:ok, list} <- Lists.update(list, user, normalize_params(params)) do
       json(conn, %{data: serialize(list)})
     end
   end
@@ -118,6 +118,13 @@ defmodule JukeboxdWeb.ListController do
       json(conn, %{data: %{active: value}})
     end
   end
+
+  # O cliente envia `isPublic` (camelCase); o changeset lê `is_public`.
+  defp normalize_params(%{"isPublic" => value} = params) do
+    params |> Map.delete("isPublic") |> Map.put_new("is_public", value)
+  end
+
+  defp normalize_params(params), do: params
 
   defp serialize(list),
     do: %{

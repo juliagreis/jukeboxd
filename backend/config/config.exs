@@ -37,6 +37,9 @@ config :jukeboxd,
   music_brainz_client: Jukeboxd.MusicBrainz.Client,
   music_brainz_user_agent: "Jukeboxd/0.1 (contact@example.com)"
 
+config :jukeboxd,
+  action_rate_limit: [write_limit: 20, search_limit: 60, scale_ms: 60_000]
+
 config :jukeboxd, Oban,
   repo: Jukeboxd.Repo,
   queues: [default: 10, catalog: 1, exports: 2],

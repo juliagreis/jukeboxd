@@ -28,9 +28,19 @@
   };
 
   /* ---- erro padronizado ------------------------------------------------- */
+  function fallbackMessage(status) {
+    if (status === 401) return 'Faça login para continuar.';
+    if (status === 403) return 'Você não tem permissão para fazer isso.';
+    if (status === 404) return 'Recurso não encontrado.';
+    if (status === 413) return 'O arquivo enviado é grande demais.';
+    if (status === 429) return 'Muitas tentativas. Aguarde um pouco e tente novamente.';
+    if (status >= 500) return 'O servidor encontrou um problema. Tente novamente em instantes.';
+    return null;
+  }
+
   class ApiError extends Error {
     constructor(status, payload) {
-      const message = (payload && payload.error) || 'Algo deu errado. Tente novamente.';
+      const message = (payload && payload.error) || fallbackMessage(status) || 'Algo deu errado. Tente novamente.';
       super(message);
       this.status = status;
       // 422 -> { campo: ["mensagem", ...] }
@@ -51,8 +61,12 @@
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     if (body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
     if (!['GET', 'HEAD'].includes(method) && !csrfToken) {
-      const csrf = await fetch(API_BASE + '/csrf', { credentials: 'include', headers: { Accept: 'application/json' } });
-      csrfToken = (await csrf.json()).csrfToken;
+      try {
+        const csrf = await fetch(API_BASE + '/csrf', { credentials: 'include', headers: { Accept: 'application/json' } });
+        csrfToken = (await csrf.json()).csrfToken;
+      } catch (_) {
+        throw new ApiError(0, { error: 'Não foi possível conectar ao servidor. A API está rodando?' });
+      }
     }
     if (csrfToken && !['GET', 'HEAD'].includes(method)) headers['x-csrf-token'] = csrfToken;
 
@@ -150,8 +164,8 @@
 
     // perfis (handle sem o @)
     user: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, ''))),
-    userDiary: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/diary'),
-    userReviews: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/reviews'),
+    userDiary: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/diary', { query: params }),
+    userReviews: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/reviews', { query: params }),
     userFavorites: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/favorites'),
     userFollowers: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/followers'),
     userFollowing: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/following'),

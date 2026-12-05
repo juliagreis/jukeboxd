@@ -304,3 +304,7 @@ p{ margin: 0; }
   transition: top .15s ease; z-index: 999; font-size: .85rem; font-weight: 600;
 }
 .skip-link:focus{ top: 12px; }
+
+/* checkbox em diálogos (ex.: lista pública) */
+.field--check label{ display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.field--check input[type="checkbox"]{ width: 18px; height: 18px; accent-color: var(--accent, #8b5cf6); flex: none; }

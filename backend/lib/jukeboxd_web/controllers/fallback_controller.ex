@@ -10,6 +10,8 @@ defmodule JukeboxdWeb.FallbackController do
 
   use JukeboxdWeb, :controller
 
+  require Logger
+
   def call(conn, {:error, %Ecto.Changeset{} = changeset}) do
     conn
     |> put_status(:unprocessable_entity)
@@ -72,10 +74,28 @@ defmodule JukeboxdWeb.FallbackController do
     |> json(%{error: "Falha ao consultar serviço externo."})
   end
 
-  def call(conn, {:error, _reason}) do
+  def call(conn, {:error, :rate_limited}) do
+    conn
+    |> put_status(:too_many_requests)
+    |> json(%{error: "Muitas tentativas. Tente novamente em breve."})
+  end
+
+  # Erros de integração com o MusicBrainz (timeout, falha de rede, resposta inválida).
+  def call(conn, {:error, reason}) when reason in [:timeout, :closed, :econnrefused, :nxdomain] do
     conn
     |> put_status(:bad_gateway)
     |> json(%{error: "Falha ao consultar serviço externo."})
+  end
+
+  # Qualquer outro retorno inesperado é um erro nosso, não do serviço externo.
+  def call(conn, {:error, reason}) do
+    Logger.error(
+      "Erro não tratado em #{inspect(conn.private[:phoenix_action])}: #{inspect(reason)}"
+    )
+
+    conn
+    |> put_status(:internal_server_error)
+    |> json(%{error: "Ocorreu um erro inesperado. Tente novamente."})
   end
 
   defp translate_errors(changeset) do

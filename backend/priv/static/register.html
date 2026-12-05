@@ -11,7 +11,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Pular para o conteúdo</a>
-<main id="main" class="auth">
+<main id="main" tabindex="-1" class="auth">
   <div class="auth__art">
     <div class="disc"></div>
     <p class="auth__quote">“Comece hoje o seu diário musical — daqui a um ano, olhe para trás e reviva cada fase.”</p>
@@ -30,7 +30,8 @@
         </div>
         <div class="field">
           <label for="handle">Nome de usuário</label>
-          <input type="text" id="handle" name="handle" placeholder="@seunome" required pattern="^@?[a-zA-Z0-9_\.]{3,20}$">
+          <input type="text" id="handle" name="handle" placeholder="@seunome" required autocomplete="username" aria-describedby="handle-hint" pattern="^@?[a-zA-Z0-9_\.]{3,20}$">
+          <span class="field__hint" id="handle-hint">3 a 20 letras, números, "." ou "_".</span>
           <span class="field__error" id="handle-error"></span>
         </div>
         <div class="field">
@@ -40,8 +41,8 @@
         </div>
         <div class="field">
           <label for="password">Senha</label>
-          <input type="password" id="password" name="password" placeholder="Mínimo 6 caracteres" required minlength="6" autocomplete="new-password">
-          <span class="field__hint">Sua senha será protegida com hash PBKDF2 e nunca será armazenada em texto puro.</span>
+          <input type="password" id="password" name="password" placeholder="Mínimo 8 caracteres" required minlength="8" autocomplete="new-password" aria-describedby="password-hint">
+          <span class="field__hint" id="password-hint">Sua senha será protegida com hash PBKDF2 e nunca será armazenada em texto puro.</span>
           <span class="field__error" id="password-error"></span>
         </div>
         <button class="btn btn--primary btn--block" type="submit">Criar conta</button>
