@@ -1,13 +1,1 @@
-{application,ex_machina,
-             [{config_mtime,1796338929},
-              {optional_applications,[ecto,ecto_sql]},
-              {applications,[kernel,stdlib,elixir,logger,ecto,ecto_sql]},
-              {description,"A factory library by the creators of FactoryBot (née FactoryGirl)"},
-              {modules,['Elixir.ExMachina','Elixir.ExMachina.Ecto',
-                        'Elixir.ExMachina.EctoStrategy',
-                        'Elixir.ExMachina.Sequence',
-                        'Elixir.ExMachina.Strategy',
-                        'Elixir.ExMachina.UndefinedFactoryError']},
-              {registered,[]},
-              {vsn,"2.8.2"},
-              {mod,{'Elixir.ExMachina',[]}}]}.
+{application,ex_machina,[{modules,['Elixir.ExMachina','Elixir.ExMachina.Ecto','Elixir.ExMachina.EctoStrategy','Elixir.ExMachina.Sequence','Elixir.ExMachina.Strategy','Elixir.ExMachina.UndefinedFactoryError']},{optional_applications,[ecto,ecto_sql]},{applications,[kernel,stdlib,elixir,logger,ecto,ecto_sql]},{description,[65,32,102,97,99,116,111,114,121,32,108,105,98,114,97,114,121,32,98,121,32,116,104,101,32,99,114,101,97,116,111,114,115,32,111,102,32,70,97,99,116,111,114,121,66,111,116,32,40,110,233,101,32,70,97,99,116,111,114,121,71,105,114,108,41]},{registered,[]},{vsn,"2.8.2"},{mod,{'Elixir.ExMachina',[]}}]}.

@@ -12,7 +12,7 @@
   const API_BASE = global.JUKEBOXD_API_BASE || '/api';
   let csrfToken = null;
 
-  /* ---- sessão (token + usuário no localStorage) ------------------------- */
+  /* ---- sessão em memória; o cookie HttpOnly é a fonte de autenticação ---- */
   const Session = {
     get token() {
       return null;
@@ -48,8 +48,9 @@
     }
 
     const headers = { Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (body !== undefined && !csrfToken) {
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    if (body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
+    if (!['GET', 'HEAD'].includes(method) && !csrfToken) {
       const csrf = await fetch(API_BASE + '/csrf', { credentials: 'include', headers: { Accept: 'application/json' } });
       csrfToken = (await csrf.json()).csrfToken;
     }
@@ -60,7 +61,7 @@
       response = await fetch(url, {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: body === undefined ? undefined : (isFormData ? body : JSON.stringify(body)),
         credentials: 'include',
       });
     } catch (_) {
@@ -87,36 +88,73 @@
     me: () => request('/auth/me'),
     logout: async () => { await request('/auth/logout', { method: 'DELETE', body: {} }); Session.clear(); },
     updateProfile: (data) => request('/me', { method: 'PATCH', body: data }),
+    uploadAvatar: (file) => { const form = new FormData(); form.append('avatar', file); return request('/me/avatar', { method: 'POST', body: form }); },
+    feed: () => request('/feed'),
+    recommendations: () => request('/recommendations'),
+    suggestions: () => request('/users/suggestions'),
+    lists: (params) => request('/lists', { query: params }),
+    list: (id) => request('/lists/' + id),
+    userLists: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/lists'),
+    followUser: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/follow', { method: 'PUT', body: {} }),
+    unfollowUser: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/follow', { method: 'DELETE' }),
+    likeReview: (id) => request('/reviews/' + id + '/like', { method: 'PUT', body: {} }),
+    unlikeReview: (id) => request('/reviews/' + id + '/like', { method: 'DELETE' }),
+    reviewComments: (id) => request('/reviews/' + id + '/comments'),
+    commentReview: (id, body) => request('/reviews/' + id + '/comments', { method: 'POST', body: { body } }),
+    createList: (data) => request('/lists', { method: 'POST', body: data }),
+    updateList: (id, data) => request('/lists/' + id, { method: 'PATCH', body: data }),
+    deleteList: (id) => request('/lists/' + id, { method: 'DELETE' }),
+    addListItem: (id, albumId, note) => request('/lists/' + id + '/items', { method: 'POST', body: { albumId, note } }),
+    removeListItem: (id, itemId) => request('/lists/' + id + '/items/' + itemId, { method: 'DELETE' }),
+    reorderList: (id, itemIds) => request('/lists/' + id + '/items/order', { method: 'PUT', body: { itemIds } }),
+    likeList: (id) => request('/lists/' + id + '/like', { method: 'PUT', body: {} }),
+    unlikeList: (id) => request('/lists/' + id + '/like', { method: 'DELETE' }),
+    followList: (id) => request('/lists/' + id + '/follow', { method: 'PUT', body: {} }),
+    unfollowList: (id) => request('/lists/' + id + '/follow', { method: 'DELETE' }),
+    stats: (year) => request('/me/stats', { query: { year } }),
+    statsYears: () => request('/me/stats/years'),
 
     // catálogo
     albums: (params) => request('/albums', { query: params }),          // {q, genre, sort, page, limit}
+    search: (params) => request('/search', { query: params }),
     album: (id) => request('/albums/' + id),
     albumTracks: (id) => request('/albums/' + id + '/tracks'),
     albumRelated: (id) => request('/albums/' + id + '/related'),
     genres: () => request('/genres'),
     artists: (params) => request('/artists', { query: params }),
     artist: (id) => request('/artists/' + id),
+    track: (id) => request('/tracks/' + id),
+    trackReviews: (id, params) => request('/tracks/' + id + '/reviews', { query: params }),
 
     // notas e resenhas
     rateAlbum: (id, value) => request('/albums/' + id + '/rating', { method: 'PUT', body: { value } }),
     removeRating: (id) => request('/albums/' + id + '/rating', { method: 'DELETE' }),
+    rateTrack: (id, value) => request('/tracks/' + id + '/rating', { method: 'PUT', body: { value } }),
+    removeTrackRating: (id) => request('/tracks/' + id + '/rating', { method: 'DELETE' }),
     reviews: (albumId, params) => request('/albums/' + albumId + '/reviews', { query: params }),
     createReview: (albumId, body) => request('/albums/' + albumId + '/reviews', { method: 'POST', body: { body } }),
+    createTrackReview: (trackId, body) => request('/tracks/' + trackId + '/reviews', { method: 'POST', body: { body } }),
     updateReview: (id, body) => request('/reviews/' + id, { method: 'PATCH', body: { body } }),
     deleteReview: (id) => request('/reviews/' + id, { method: 'DELETE' }),
 
     // favoritos e diário
     favorite: (albumId) => request('/albums/' + albumId + '/favorite', { method: 'PUT' }),
     unfavorite: (albumId) => request('/albums/' + albumId + '/favorite', { method: 'DELETE' }),
+    favoriteTrack: (trackId) => request('/tracks/' + trackId + '/favorite', { method: 'PUT', body: {} }),
+    unfavoriteTrack: (trackId) => request('/tracks/' + trackId + '/favorite', { method: 'DELETE' }),
     logListen: (albumId, listenedOn, note) =>
       request('/diary', { method: 'POST', body: { albumId, listenedOn, note } }),
+    logTrackListen: (trackId, listenedOn, note) =>
+      request('/diary', { method: 'POST', body: { trackId, listenedOn, note } }),
     deleteDiaryEntry: (id) => request('/diary/' + id, { method: 'DELETE' }),
 
     // perfis (handle sem o @)
-    user: (handle) => request('/users/' + handle),
-    userDiary: (handle) => request('/users/' + handle + '/diary'),
-    userReviews: (handle) => request('/users/' + handle + '/reviews'),
-    userFavorites: (handle) => request('/users/' + handle + '/favorites'),
+    user: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, ''))),
+    userDiary: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/diary'),
+    userReviews: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/reviews'),
+    userFavorites: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/favorites'),
+    userFollowers: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/followers'),
+    userFollowing: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/following'),
 
     health: () => request('/health'),
   };

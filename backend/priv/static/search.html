@@ -61,17 +61,13 @@
 
       <aside class="side-panel">
         <div class="filter-rail card" style="padding:22px">
-          <div class="filter-group">
+          <div class="filter-group" id="genre-filter-group">
             <h3>Gênero</h3>
             <div class="filter-chip-row" id="genre-chips"></div>
           </div>
-          <div class="filter-group">
+          <div class="filter-group" id="sort-filter-group">
             <h3>Ordenar por</h3>
-            <div class="filter-chip-row">
-              <button class="chip is-on" data-sort="relevance">Relevância</button>
-              <button class="chip" data-sort="rating">Melhor avaliados</button>
-              <button class="chip" data-sort="year">Mais recentes</button>
-            </div>
+            <div class="filter-chip-row" id="sort-chips"></div>
           </div>
         </div>
       </aside>
@@ -91,7 +87,6 @@
 </footer>
 
 <script src="js/api.js"></script>
-<script src="js/data.js"></script>
 <script src="js/main.js"></script>
 <script src="js/search.js"></script>
 </body>

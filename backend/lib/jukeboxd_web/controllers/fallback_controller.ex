@@ -38,6 +38,24 @@ defmodule JukeboxdWeb.FallbackController do
     |> json(%{errors: %{itemIds: ["deve conter exatamente os itens da lista"]}})
   end
 
+  def call(conn, {:error, :invalid_avatar}) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(%{errors: %{avatar: ["envie uma imagem PNG, JPEG ou WebP válida"]}})
+  end
+
+  def call(conn, {:error, :avatar_too_large}) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(%{errors: %{avatar: ["a imagem deve ter no máximo 2 MB"]}})
+  end
+
+  def call(conn, {:error, {:storage, _reason}}) do
+    conn
+    |> put_status(:internal_server_error)
+    |> json(%{error: "Não foi possível salvar a imagem."})
+  end
+
   def call(conn, {:error, {:http, 404}}) do
     conn |> put_status(:not_found) |> json(%{error: "Recurso não encontrado."})
   end

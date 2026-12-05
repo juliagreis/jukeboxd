@@ -13,8 +13,20 @@ defmodule JukeboxdWeb.DiaryController do
       "note" => params["note"]
     }
 
-    with {:ok, entry} <- Library.log_entry(conn.assigns.current_user, params["albumId"], attrs) do
-      conn |> put_status(:created) |> json(%{data: Serializers.diary_entry(entry)})
+    result =
+      if params["trackId"] do
+        Library.log_track_entry(conn.assigns.current_user, params["trackId"], attrs)
+      else
+        Library.log_entry(conn.assigns.current_user, params["albumId"], attrs)
+      end
+
+    with {:ok, entry} <- result do
+      serialized =
+        if params["trackId"],
+          do: Serializers.track_diary_entry(entry),
+          else: Serializers.diary_entry(entry)
+
+      conn |> put_status(:created) |> json(%{data: serialized})
     end
   end
 

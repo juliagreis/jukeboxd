@@ -8,7 +8,7 @@ defmodule Jukeboxd.Repo.Migrations.EnablePostgresExtensions do
     execute """
     CREATE OR REPLACE FUNCTION immutable_unaccent(text)
     RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    AS $$ SELECT unaccent('unaccent', $1) $$
+    AS $$ SELECT public.unaccent($1) $$
     """
   end
 

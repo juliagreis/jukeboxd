@@ -3,11 +3,17 @@ defmodule Jukeboxd.MusicBrainz.Client do
   @base_url "https://musicbrainz.org/ws/2"
   @rate_limit_key "musicbrainz:api"
   @max_throttle_attempts 10
+  @max_request_retries 3
 
   @impl true
   def search_release_groups(query, opts \\ []) do
     get("/release-group",
-      query: [query: query, fmt: "json", limit: Keyword.get(opts, :limit, 20)]
+      query: [
+        query: query,
+        fmt: "json",
+        limit: min(Keyword.get(opts, :limit, 20), 100),
+        offset: Keyword.get(opts, :offset, 0)
+      ]
     )
   end
 
@@ -33,23 +39,46 @@ defmodule Jukeboxd.MusicBrainz.Client do
   def release_tracks(mbid), do: get("/release/#{mbid}", query: [inc: "recordings", fmt: "json"])
 
   defp get(path, options) do
+    request(path, options, @max_request_retries)
+  end
+
+  defp request(path, options, retries_left) do
     with :ok <- throttle(@max_throttle_attempts) do
       user_agent =
         Application.get_env(
           :jukeboxd,
           :music_brainz_user_agent,
-          "Jukeboxd/0.1 (contact@example.com)"
+          "Jukeboxd/0.1 (local development)"
         )
 
       case Req.get(
              @base_url <> path,
-             Keyword.merge(options, headers: [{"user-agent", user_agent}], receive_timeout: 10_000)
+             Keyword.merge(options,
+               headers: [{"user-agent", user_agent}],
+               receive_timeout: 10_000
+             )
            ) do
-        {:ok, %{status: status, body: body}} when status in 200..299 -> {:ok, body}
-        {:ok, %{status: status}} -> {:error, {:http, status}}
-        {:error, reason} -> {:error, reason}
+        {:ok, %{status: status, body: body}} when status in 200..299 ->
+          {:ok, body}
+
+        {:ok, %{status: status}} when status == 429 or status in 500..599 ->
+          retry(path, options, retries_left, {:http, status})
+
+        {:ok, %{status: status}} ->
+          {:error, {:http, status}}
+
+        {:error, reason} ->
+          retry(path, options, retries_left, reason)
       end
     end
+  end
+
+  defp retry(_path, _options, 0, reason), do: {:error, reason}
+
+  defp retry(path, options, retries_left, _reason) do
+    retry_number = @max_request_retries - retries_left + 1
+    Process.sleep(round(:math.pow(2, retry_number - 1) * 1_000))
+    request(path, options, retries_left - 1)
   end
 
   # Respeita o limite de ~1 req/s da API do MusicBrainz usando Hammer.

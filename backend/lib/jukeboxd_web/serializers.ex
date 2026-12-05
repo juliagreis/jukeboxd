@@ -55,6 +55,23 @@ defmodule JukeboxdWeb.Serializers do
       len: format_length(t.length_ms || (t.length_seconds && t.length_seconds * 1000))
     }
 
+  def track_detail(%Track{} = track, extras \\ %{}) do
+    album_record = track.album
+
+    Map.merge(
+      %{
+        id: track.id,
+        title: track.title,
+        position: track.position,
+        length:
+          format_length(track.length_ms || (track.length_seconds && track.length_seconds * 1000)),
+        albumId: album_record.id,
+        album: album(%{album_record | artist: album_record.artist})
+      },
+      extras
+    )
+  end
+
   def review(%{review: r, user: u, album: a, artist: ar, rating: rating} = entry) do
     %{
       id: r.id,
@@ -65,6 +82,23 @@ defmodule JukeboxdWeb.Serializers do
       body: r.body,
       user: user(u),
       album: album(%{a | artist: ar}),
+      likesCount: Map.get(entry, :likes_count, 0),
+      commentsCount: Map.get(entry, :comments_count, 0),
+      liked: Map.get(entry, :liked, false)
+    }
+  end
+
+  def track_review(%{review: r, user: u, track: t, album: a, artist: ar, rating: rating} = entry) do
+    %{
+      id: r.id,
+      userId: u.id,
+      trackId: t.id,
+      albumId: a.id,
+      rating: rating && rating / 2,
+      date: DateTime.to_iso8601(r.inserted_at),
+      body: r.body,
+      user: user(u),
+      track: track_detail(%{t | album: %{a | artist: ar}}),
       likesCount: Map.get(entry, :likes_count, 0),
       commentsCount: Map.get(entry, :comments_count, 0),
       liked: Map.get(entry, :liked, false)
@@ -91,6 +125,18 @@ defmodule JukeboxdWeb.Serializers do
       album: album(%{a | artist: ar})
     }
   end
+
+  def track_diary_entry(%{entry: entry, track: track, album: album_record, artist: artist}),
+    do: %{
+      id: entry.id,
+      date: Date.to_iso8601(entry.listened_on),
+      note: entry.note,
+      rating: nil,
+      trackId: track.id,
+      albumId: album_record.id,
+      track: track_detail(%{track | album: %{album_record | artist: artist}}),
+      album: album(%{album_record | artist: artist})
+    }
 
   defp format_length(nil), do: nil
 

@@ -71,8 +71,8 @@ defmodule Jukeboxd.Social do
         join: f in Follow,
         on: f.followee_id == a.actor_id,
         where: f.follower_id == ^user_id,
-        order_by: [desc: a.inserted_at],
-        limit: ^limit,
+        order_by: [desc: a.inserted_at, desc: a.id],
+        limit: ^max(1, min(limit, 100)),
         preload: [:actor]
       )
     )

@@ -247,6 +247,7 @@ p{ margin: 0; }
 }
 .rating-input button svg{ width: 22px; height: 22px; }
 .rating-input button.is-on, .rating-input button:hover, .rating-input button:hover ~ button{ color: var(--amber); }
+.rating-input button.is-half svg{ clip-path: inset(0 50% 0 0); }
 
 /* pill / tag */
 .pill{

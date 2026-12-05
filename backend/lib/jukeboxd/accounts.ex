@@ -1,6 +1,8 @@
 defmodule Jukeboxd.Accounts do
   @moduledoc "Contexto de contas: cadastro, autenticação e perfil."
 
+  import Ecto.Query, warn: false
+
   alias Jukeboxd.Repo
   alias Jukeboxd.Accounts.User
 
@@ -14,6 +16,21 @@ defmodule Jukeboxd.Accounts do
   def get_user_by_handle(handle) when is_binary(handle) do
     handle = handle |> String.trim_leading("@") |> String.downcase()
     Repo.get_by(User, handle: handle)
+  end
+
+  def search_users(query, limit \\ 30, page \\ 1, sort \\ "name") do
+    pattern = "%" <> String.replace(query || "", ["\\", "%", "_"], fn c -> "\\" <> c end) <> "%"
+    {limit, offset} = Jukeboxd.Pagination.limit_offset(%{"limit" => limit, "page" => page})
+    ordering = if sort == "recent", do: [desc: :inserted_at, asc: :name], else: [asc: :name]
+
+    Repo.all(
+      from(u in User,
+        where: ilike(u.name, ^pattern) or ilike(u.handle, ^pattern),
+        order_by: ^ordering,
+        limit: ^limit,
+        offset: ^offset
+      )
+    )
   end
 
   def register_user(attrs) do
@@ -30,7 +47,7 @@ defmodule Jukeboxd.Accounts do
     user = Repo.get_by(User, email: email |> String.trim() |> String.downcase())
 
     cond do
-      user && Bcrypt.verify_pass(password, user.password_hash) ->
+      user && Pbkdf2.verify_pass(password, user.password_hash) ->
         {:ok, user}
 
       user ->
@@ -38,7 +55,7 @@ defmodule Jukeboxd.Accounts do
 
       true ->
         # gasta o mesmo tempo de CPU para não revelar se o e-mail existe
-        Bcrypt.no_user_verify()
+        Pbkdf2.no_user_verify()
         {:error, :invalid_credentials}
     end
   end
@@ -50,4 +67,12 @@ defmodule Jukeboxd.Accounts do
     |> User.profile_changeset(attrs)
     |> Repo.update()
   end
+
+  def update_password(%User{} = user, password) when is_binary(password) do
+    user
+    |> User.password_changeset(%{"password" => password})
+    |> Repo.update()
+  end
 end
+
+import Ecto.Query, warn: false

@@ -65,8 +65,9 @@
 
       <div class="chart-block card" style="margin-bottom:0">
         <h3>Resumo do ano</h3>
-        <button class="btn btn--primary btn--block" id="export-btn" type="button">Exportar meu retrospecto anual</button>
-        <p style="margin-top:12px;font-size:.82rem;color:var(--text-faint)">Gera um resumo em imagem para compartilhar nas redes.</p>
+        <button class="btn btn--primary btn--block" id="export-btn" type="button">Baixar retrospecto anual (CSV)</button>
+        <button class="btn btn--ghost btn--block" id="share-image-btn" type="button" style="margin-top:10px" disabled>Preparando imagem…</button>
+        <p style="margin-top:12px;font-size:.82rem;color:var(--text-faint)">Exporte os dados em CSV ou gere uma imagem da sua retrospectiva anual.</p>
       </div>
     </div>
 
@@ -102,7 +103,6 @@
 </footer>
 
 <script src="js/api.js"></script>
-<script src="js/data.js"></script>
 <script src="js/main.js"></script>
 <script src="js/stats.js"></script>
 </body>

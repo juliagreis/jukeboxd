@@ -33,6 +33,8 @@ defmodule JukeboxdWeb.Router do
 
     get("/artists", ArtistController, :index)
     get("/artists/:id", ArtistController, :show)
+    get("/tracks/:id", TrackController, :show)
+    get("/tracks/:id/reviews", ReviewController, :index_track)
     get("/users/suggestions", SocialController, :suggestions)
 
     get("/users/:handle", UserController, :show)
@@ -55,7 +57,11 @@ defmodule JukeboxdWeb.Router do
     get("/auth/me", AuthController, :me)
     delete("/auth/logout", AuthController, :logout)
     patch("/me", UserController, :update)
+    post("/me/avatar", UserController, :upload_avatar)
     get("/feed", FeedController, :index)
+    get("/recommendations", RecommendationController, :index)
+    get("/me/stats", StatsController, :show)
+    get("/me/stats/years", StatsController, :years)
     put("/users/:handle/follow", SocialController, :follow)
     delete("/users/:handle/follow", SocialController, :unfollow)
     post("/lists", ListController, :create)
@@ -72,13 +78,18 @@ defmodule JukeboxdWeb.Router do
 
     put("/albums/:id/rating", RatingController, :upsert)
     delete("/albums/:id/rating", RatingController, :delete)
+    put("/tracks/:id/rating", RatingController, :upsert_track)
+    delete("/tracks/:id/rating", RatingController, :delete_track)
 
     post("/albums/:id/reviews", ReviewController, :create)
+    post("/tracks/:id/reviews", ReviewController, :create_track)
     patch("/reviews/:id", ReviewController, :update)
     delete("/reviews/:id", ReviewController, :delete)
 
     put("/albums/:id/favorite", FavoriteController, :add)
     delete("/albums/:id/favorite", FavoriteController, :remove)
+    put("/tracks/:id/favorite", FavoriteController, :add_track)
+    delete("/tracks/:id/favorite", FavoriteController, :remove_track)
 
     post("/diary", DiaryController, :create)
     delete("/diary/:id", DiaryController, :delete)

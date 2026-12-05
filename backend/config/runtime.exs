@@ -23,12 +23,21 @@ end
 config :jukeboxd, JukeboxdWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
-if contact = System.get_env("MUSICBRAINZ_CONTACT") do
-  config :jukeboxd, :music_brainz_user_agent, "Jukeboxd/0.1 (#{contact})"
-end
+musicbrainz_contact = System.get_env("MUSICBRAINZ_CONTACT")
+musicbrainz_user_agent = System.get_env("MUSICBRAINZ_USER_AGENT")
 
-if user_agent = System.get_env("MUSICBRAINZ_USER_AGENT") do
-  config :jukeboxd, :music_brainz_user_agent, user_agent
+cond do
+  is_binary(musicbrainz_user_agent) and musicbrainz_user_agent != "" ->
+    config(:jukeboxd, :music_brainz_user_agent, musicbrainz_user_agent)
+
+  is_binary(musicbrainz_contact) and musicbrainz_contact != "" ->
+    config(:jukeboxd, :music_brainz_user_agent, "Jukeboxd/0.1 (#{musicbrainz_contact})")
+
+  config_env() == :prod ->
+    raise "Set MUSICBRAINZ_CONTACT or MUSICBRAINZ_USER_AGENT before running Jukeboxd in production."
+
+  true ->
+    config(:jukeboxd, :music_brainz_user_agent, "Jukeboxd/0.1 (local development)")
 end
 
 if config_env() == :prod do

@@ -8,9 +8,44 @@
 #   cae.r@jukeboxd.dev     sol.a@jukeboxd.dev
 
 alias Jukeboxd.{Accounts, Library, Repo, Reviews}
+alias Jukeboxd.Accounts.User
 alias Jukeboxd.Catalog.{Album, AlbumGenre, Artist, Genre, Track}
 alias Jukeboxd.Lists.{List, ListItem}
 alias Jukeboxd.Social.{Activity, Follow}
+
+# Cria as contas demo que faltam e atualiza somente as senhas dessas contas
+# conhecidas para PBKDF2. Isso também funciona quando o catálogo já existe.
+users =
+  for {key, name, handle} <- [
+        {:marina, "Marina Alves", "marina.a"},
+        {:theo, "Théo Fontenele", "theo.f"},
+        {:bia, "Bia Nunes", "bia.n"},
+        {:cae, "Caê Ribeiro", "cae.r"},
+        {:sol, "Sol Amaral", "sol.a"}
+      ],
+      into: %{} do
+    email = "#{handle}@jukeboxd.dev"
+
+    user =
+      case Repo.get_by(User, email: email) do
+        nil ->
+          {:ok, user} =
+            Accounts.register_user(%{
+              "name" => name,
+              "handle" => handle,
+              "email" => email,
+              "password" => "senha123"
+            })
+
+          user
+
+        user ->
+          {:ok, user} = Accounts.update_password(user, "senha123")
+          user
+      end
+
+    {key, user}
+  end
 
 if Repo.aggregate(Artist, :count) > 0 do
   IO.puts("Seeds já aplicadas — nada a fazer. Use `mix ecto.reset` para recriar o banco.")
@@ -101,26 +136,6 @@ else
   end
 
   ## Usuários ---------------------------------------------------------------
-  users =
-    for {key, name, handle} <- [
-          {:marina, "Marina Alves", "marina.a"},
-          {:theo, "Théo Fontenele", "theo.f"},
-          {:bia, "Bia Nunes", "bia.n"},
-          {:cae, "Caê Ribeiro", "cae.r"},
-          {:sol, "Sol Amaral", "sol.a"}
-        ],
-        into: %{} do
-      {:ok, user} =
-        Accounts.register_user(%{
-          "name" => name,
-          "handle" => handle,
-          "email" => "#{handle}@jukeboxd.dev",
-          "password" => "senha123"
-        })
-
-      {key, user}
-    end
-
   {:ok, _} =
     Accounts.update_profile(users.marina, %{
       "bio" =>

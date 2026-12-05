@@ -1,10 +1,1 @@
-{application,comeonin,
-             [{config_mtime,1796339800},
-              {optional_applications,[]},
-              {applications,[kernel,stdlib,elixir,logger]},
-              {description,"A specification for password hashing libraries"},
-              {modules,['Elixir.Comeonin',
-                        'Elixir.Comeonin.BehaviourTestHelper',
-                        'Elixir.Comeonin.PasswordHash']},
-              {registered,[]},
-              {vsn,"5.5.1"}]}.
+{application,comeonin,[{modules,['Elixir.Comeonin','Elixir.Comeonin.BehaviourTestHelper','Elixir.Comeonin.PasswordHash']},{optional_applications,[]},{applications,[kernel,stdlib,elixir,logger]},{description,"A specification for password hashing libraries"},{registered,[]},{vsn,"5.5.1"}]}.

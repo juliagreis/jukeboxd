@@ -5,11 +5,14 @@ defmodule Jukeboxd.Lists do
 
   alias Ecto.Changeset
   alias Jukeboxd.{Catalog, Repo, Social}
+  alias Jukeboxd.Accounts.User
   alias Jukeboxd.Lists.{List, ListFollow, ListItem, ListLike}
 
   # O índice único (list_id, position) é checado linha a linha, então a
   # reordenação afasta todas as posições antes de gravar as novas.
   @position_shift 100_000
+  @max_items_per_list 100
+  @max_lists_per_user 100
 
   ## Consulta
 
@@ -39,6 +42,31 @@ defmodule Jukeboxd.Lists do
     Repo.all(query)
   end
 
+  def search_visible(query, user, limit \\ 30, page \\ 1, sort \\ "popular") do
+    pattern = "%" <> String.replace(query || "", ["\\", "%", "_"], fn c -> "\\" <> c end) <> "%"
+    {limit, offset} = Jukeboxd.Pagination.limit_offset(%{"limit" => limit, "page" => page})
+    ordering = list_search_order(sort)
+
+    visible =
+      case user do
+        nil -> where(List, [l], l.is_public)
+        viewer -> where(List, [l], l.is_public or l.user_id == ^viewer.id)
+      end
+
+    Repo.all(
+      from(l in visible,
+        where: ilike(l.title, ^pattern) or ilike(l.description, ^pattern),
+        order_by: ^ordering,
+        limit: ^limit,
+        offset: ^offset
+      )
+    )
+  end
+
+  defp list_search_order("recent"), do: [desc: :inserted_at, asc: :title]
+  defp list_search_order("title"), do: [asc: :title]
+  defp list_search_order(_), do: [desc: :likes_count, desc: :inserted_at]
+
   @doc "Busca uma lista respeitando a visibilidade; lista privada alheia dá `:not_found`."
   def fetch(id, user) do
     with {:ok, uuid} <- Ecto.UUID.cast(id),
@@ -53,6 +81,17 @@ defmodule Jukeboxd.Lists do
   defp visible?(%List{is_public: true}, _user), do: true
   defp visible?(%List{user_id: uid}, %{id: uid}), do: true
   defp visible?(_list, _user), do: false
+
+  def liked?(%List{}, nil), do: false
+
+  def liked?(%List{id: list_id}, user),
+    do: Repo.exists?(from(x in ListLike, where: x.list_id == ^list_id and x.user_id == ^user.id))
+
+  def following?(%List{}, nil), do: false
+
+  def following?(%List{id: list_id}, user),
+    do:
+      Repo.exists?(from(x in ListFollow, where: x.list_id == ^list_id and x.user_id == ^user.id))
 
   @doc "Itens da lista em ordem, com álbum e artista."
   def list_items(%List{id: list_id}) do
@@ -71,6 +110,18 @@ defmodule Jukeboxd.Lists do
 
   def create(user, attrs) do
     Repo.transaction(fn ->
+      Repo.one!(from(u in User, where: u.id == ^user.id, lock: "FOR UPDATE"))
+      list_count = Repo.aggregate(from(l in List, where: l.user_id == ^user.id), :count)
+
+      if list_count >= @max_lists_per_user do
+        changeset =
+          %List{user_id: user.id}
+          |> changeset(attrs)
+          |> Changeset.add_error(:title, "você já atingiu o limite de 100 listas")
+
+        Repo.rollback(changeset)
+      end
+
       case %List{user_id: user.id} |> changeset(attrs) |> Repo.insert() do
         {:ok, list} ->
           if list.is_public do
@@ -129,6 +180,18 @@ defmodule Jukeboxd.Lists do
   def add_item(%List{id: list_id, user_id: owner}, user, attrs) when owner == user.id do
     with {:ok, album} <- Catalog.fetch_album(attrs["albumId"]) do
       Repo.transaction(fn ->
+        Repo.one(from(l in List, where: l.id == ^list_id, lock: "FOR UPDATE"))
+        item_count = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :count)
+
+        if item_count >= @max_items_per_list do
+          changeset =
+            %ListItem{}
+            |> Changeset.change()
+            |> Changeset.add_error(:album_id, "uma lista pode ter no máximo 100 itens")
+
+          Repo.rollback(changeset)
+        end
+
         last = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :max, :position)
 
         result =
@@ -254,7 +317,12 @@ defmodule Jukeboxd.Lists do
     do:
       Changeset.cast(list, attrs, [:title, :description, :is_public, :kind, :ranked])
       |> Changeset.validate_required([:title])
-      |> Changeset.validate_length(:title, max: 160)
+      |> Changeset.update_change(:title, &String.trim/1)
+      |> Changeset.validate_length(:title, min: 2, max: 160)
+      |> Changeset.update_change(:description, fn description ->
+        if is_binary(description), do: String.trim(description), else: description
+      end)
+      |> Changeset.validate_length(:description, max: 1000)
 
   defp to_ok({:ok, _}), do: :ok
   defp to_ok({:error, _} = error), do: error

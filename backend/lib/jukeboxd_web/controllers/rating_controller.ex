@@ -22,4 +22,17 @@ defmodule JukeboxdWeb.RatingController do
       json(conn, %{data: %{value: nil, album: Serializers.album(album)}})
     end
   end
+
+  @doc "PUT /api/tracks/:id/rating {value: 0.5..5}"
+  def upsert_track(conn, %{"id" => track_id} = params) do
+    with {:ok, rating} <- Reviews.rate_track(conn.assigns.current_user, track_id, params["value"]) do
+      json(conn, %{data: %{value: rating.value}})
+    end
+  end
+
+  def delete_track(conn, %{"id" => track_id}) do
+    with :ok <- Reviews.delete_track_rating(conn.assigns.current_user, track_id) do
+      json(conn, %{data: %{value: nil}})
+    end
+  end
 end

@@ -21,10 +21,26 @@ defmodule JukeboxdWeb.ReviewController do
     end
   end
 
+  def index_track(conn, %{"id" => track_id} = params) do
+    with {:ok, track} <- Catalog.fetch_track(track_id) do
+      entries = Reviews.list_track_reviews(track.id, params, viewer_id(conn))
+      json(conn, %{data: Enum.map(entries, &Serializers.track_review/1)})
+    end
+  end
+
+  def create_track(conn, %{"id" => track_id} = params) do
+    with {:ok, entry} <- Reviews.create_track_review(conn.assigns.current_user, track_id, params) do
+      conn |> put_status(:created) |> json(%{data: Serializers.track_review(entry)})
+    end
+  end
+
   @doc "PATCH /api/reviews/:id  {body}"
   def update(conn, %{"id" => id} = params) do
     with {:ok, entry} <- Reviews.update_review(conn.assigns.current_user, id, params) do
-      json(conn, %{data: Serializers.review(entry)})
+      serializer =
+        if entry.review.track_id, do: &Serializers.track_review/1, else: &Serializers.review/1
+
+      json(conn, %{data: serializer.(entry)})
     end
   end
 

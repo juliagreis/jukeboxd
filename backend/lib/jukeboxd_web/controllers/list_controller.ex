@@ -37,7 +37,17 @@ defmodule JukeboxdWeb.ListController do
           }
         end)
 
-      json(conn, %{data: Map.put(serialize(list), :items, items)})
+      owner = Accounts.get_user(list.user_id)
+
+      json(conn, %{
+        data:
+          list
+          |> serialize()
+          |> Map.put(:user, Serializers.user(owner))
+          |> Map.put(:items, items)
+          |> Map.put(:liked, Lists.liked?(list, conn.assigns.current_user))
+          |> Map.put(:following, Lists.following?(list, conn.assigns.current_user))
+      })
     end
   end
 

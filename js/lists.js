@@ -1,53 +1,32 @@
-/* ==========================================================================
-   Jukeboxd — lists.js  (lists.html only)
-   ========================================================================== */
-document.addEventListener('DOMContentLoaded', () => {
-  const gridEl = document.getElementById('lists-grid');
+/* Listas da comunidade — dados persistidos no Phoenix. */
+document.addEventListener('DOMContentLoaded', async () => {
+  const grid = document.getElementById('lists-grid');
   const tabs = document.querySelectorAll('.search-tabs button');
+  const newBtn = document.getElementById('new-list-btn');
   let filter = 'all';
+  let me = null;
+  await (window.JukeboxdSessionReady || Promise.resolve(null)).then(user => { me = user; });
+  if (newBtn) newBtn.hidden = !me;
+  const setError = error => { grid.innerHTML = `<p role="alert">${escapeHTML(error.message || 'Não foi possível carregar as listas.')} <button class="btn btn--ghost" id="retry-lists">Tentar novamente</button></p>`; document.getElementById('retry-lists')?.addEventListener('click', load); };
 
-  function listCardHTML(list) {
-    const covers = list.albumIds.slice(0, 4).map(id => getAlbum(id).cover);
-    while (covers.length < 4) covers.push(covers[covers.length - 1] || '');
-    return `
-    <a class="card list-card" href="list-detail.html?id=${list.id}">
-      <div class="list-card__covers">${covers.map(c => `<img src="${c}" alt="">`).join('')}</div>
-      <div class="list-card__title">${list.title}</div>
-      <div class="list-card__meta"><span>por ${getUser(list.author).name}</span><span>♥ ${list.likes}</span></div>
-    </a>`;
+  async function load() {
+    grid.innerHTML = '<p role="status">Carregando listas…</p>';
+    try {
+      const { data } = await Api.lists({ filter });
+      const lists = filter === 'mine' ? data.filter(l => l.userId === me?.id) : data;
+      grid.innerHTML = lists.length ? lists.map(l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers"><span class="cover-placeholder">♫</span></div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${Number(l.itemsCount || 0)} álbuns</span><span>♥ ${Number(l.likesCount || 0)}</span></div></a>`).join('') : `<p>${filter === 'mine' ? 'Você ainda não tem listas.' : 'Nenhuma lista pública encontrada.'}</p>`;
+    } catch (error) { setError(error); }
   }
-
-  function render() {
-    let list = [...DB.lists];
-    if (filter === 'mine') list = list.filter(l => l.author === DB.currentUser.id);
-    if (filter === 'popular') list = list.sort((a, b) => b.likes - a.likes);
-    gridEl.innerHTML = list.length
-      ? list.map(listCardHTML).join('')
-      : `<p style="color:var(--text-muted)">Você ainda não criou nenhuma lista. Clique em "Nova lista" para começar.</p>`;
-  }
-
   tabs.forEach(btn => btn.addEventListener('click', () => {
     tabs.forEach(b => { b.classList.remove('is-active'); b.setAttribute('aria-selected', 'false'); });
-    btn.classList.add('is-active'); btn.setAttribute('aria-selected', 'true');
-    filter = btn.dataset.filter;
-    render();
+    btn.classList.add('is-active'); btn.setAttribute('aria-selected', 'true'); filter = btn.dataset.filter; load();
   }));
-
-  document.getElementById('new-list-btn').addEventListener('click', () => {
-    const title = prompt('Nome da nova lista:');
-    if (!title) return;
-    const newList = {
-      id: 'l' + Date.now(),
-      title,
-      author: DB.currentUser.id,
-      description: '',
-      albumIds: DB.albums.slice(0, 4).map(a => a.id),
-      likes: 0,
-    };
-    DB.lists.unshift(newList);
-    showToast('Lista criada!');
-    render();
+  newBtn?.addEventListener('click', async () => {
+    if (!me) { location.href = 'login.html?next=lists.html'; return; }
+    const title = prompt('Nome da nova lista:'); if (!title?.trim()) return;
+    const description = prompt('Descrição (opcional):') || '';
+    try { const { data } = await Api.createList({ title: title.trim(), description, isPublic: true }); location.href = `list-detail.html?id=${encodeURIComponent(data.id)}`; }
+    catch (error) { showToast(error.message); }
   });
-
-  render();
+  load();
 });

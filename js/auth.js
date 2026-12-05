@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ok = validateField(email, v => /\S+@\S+\.\S+/.test(v), 'Informe um e-mail válido.') && ok;
       ok = validateField(password, v => v.length >= 6, 'A senha precisa ter ao menos 6 caracteres.') && ok;
       if (!ok) return;
-      try { await Api.login(email.value.trim(), password.value); window.location.href = 'index.html'; }
+      try { await Api.login(email.value.trim(), password.value); window.location.href = destination(); }
       catch (error) { showFormError(loginForm, error); }
     });
 
@@ -37,10 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!ok) return;
       try {
         await Api.register({ name: name.value.trim(), handle: handle.value.trim(), email: email.value.trim(), password: password.value });
-        const submit = registerForm.querySelector('[type="submit"]');
-        submit.disabled = true;
-        submit.textContent = 'Conta criada';
-        showToast('Conta criada. Você já está autenticada — abra a página inicial pelo menu.');
+        window.location.href = destination();
       }
       catch (error) { showFormError(registerForm, error); }
     });
@@ -60,5 +57,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (element) element.textContent = messages.join(' ');
     });
     if (!error.errors) showToast(error.message);
+  }
+
+  function destination() {
+    const next = new URLSearchParams(location.search).get('next') || '';
+    return /^[a-z0-9-]+\.html$/i.test(next) ? next : 'index.html';
   }
 });

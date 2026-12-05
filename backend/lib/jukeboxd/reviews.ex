@@ -29,6 +29,170 @@ defmodule Jukeboxd.Reviews do
     )
   end
 
+  def get_user_track_rating_value(user_id, track_id) do
+    Repo.one(
+      from(r in Rating, where: r.user_id == ^user_id and r.track_id == ^track_id, select: r.value)
+    )
+  end
+
+  @doc "Cria ou altera a nota do usuário para uma faixa. `value` vai de 0.5 a 5."
+  def rate_track(%User{} = user, track_id, value) when is_number(value) do
+    with {:ok, track} <- Catalog.fetch_track(track_id) do
+      previous = get_user_track_rating_value(user.id, track.id)
+
+      changeset =
+        Rating.changeset(%Rating{user_id: user.id, track_id: track.id}, %{value: round(value * 2)})
+
+      Multi.new()
+      |> Multi.insert(:rating, changeset,
+        on_conflict: {:replace, [:value, :updated_at]},
+        conflict_target: {:unsafe_fragment, "(user_id, track_id) WHERE track_id IS NOT NULL"},
+        returning: true
+      )
+      |> Multi.run(:activity, fn _repo, %{rating: rating} ->
+        if previous == rating.value do
+          {:ok, nil}
+        else
+          Social.replace(
+            user,
+            :rated,
+            :track,
+            track.id,
+            Map.put(track_activity_meta(track), :rating, rating.value / 2)
+          )
+        end
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{rating: rating}} -> {:ok, rating}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  def rate_track(%User{}, _track_id, _value),
+    do: {:error, %Rating{} |> Rating.changeset(%{}) |> Map.put(:action, :insert)}
+
+  def delete_track_rating(%User{} = user, track_id) do
+    with {:ok, track} <- Catalog.fetch_track(track_id) do
+      Multi.new()
+      |> Multi.delete_all(
+        :delete,
+        from(r in Rating, where: r.user_id == ^user.id and r.track_id == ^track.id)
+      )
+      |> Multi.run(:activity, fn _repo, %{delete: {count, _}} ->
+        if count > 0, do: {:ok, Social.unrecord(user, :rated, :track, track.id)}, else: {:ok, nil}
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, _changes} -> :ok
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  def list_track_reviews(track_id, params \\ %{}, viewer_id \\ nil) do
+    {limit, offset} = Pagination.limit_offset(params, 20)
+
+    Repo.all(
+      from(r in Review,
+        join: u in assoc(r, :user),
+        join: t in assoc(r, :track),
+        join: a in assoc(t, :album),
+        join: ar in assoc(a, :artist),
+        left_join: rt in Rating,
+        on: rt.user_id == r.user_id and rt.track_id == t.id,
+        where: r.track_id == ^track_id and is_nil(r.deleted_at),
+        order_by: [desc: r.inserted_at],
+        limit: ^limit,
+        offset: ^offset,
+        select: %{
+          review: r,
+          user: u,
+          track: t,
+          album: a,
+          artist: ar,
+          rating: rt.value,
+          likes_count: fragment("(SELECT count(*) FROM review_likes WHERE review_id = ?)", r.id),
+          comments_count:
+            fragment("(SELECT count(*) FROM review_comments WHERE review_id = ?)", r.id),
+          liked:
+            fragment(
+              "EXISTS (SELECT 1 FROM review_likes WHERE review_id = ? AND user_id = ?)",
+              r.id,
+              type(^viewer_id, :binary_id)
+            )
+        }
+      )
+    )
+  end
+
+  def create_track_review(%User{} = user, track_id, attrs) do
+    with {:ok, track} <- Catalog.fetch_track(track_id) do
+      changeset = Review.changeset(%Review{user_id: user.id, track_id: track.id}, attrs)
+
+      Multi.new()
+      |> Multi.insert(:review, changeset)
+      |> Multi.run(:activity, fn _repo, %{review: review} ->
+        meta =
+          Map.merge(track_activity_meta(track), %{
+            excerpt: excerpt(review.body),
+            rating:
+              get_user_track_rating_value(user.id, track.id) &&
+                get_user_track_rating_value(user.id, track.id) / 2
+          })
+
+        Social.record(user, :reviewed, :review, review.id, meta)
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{review: review}} -> {:ok, get_track_review_entry!(review.id, user.id)}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
+  end
+
+  defp track_activity_meta(track) do
+    %{
+      trackId: track.id,
+      title: track.title,
+      albumId: track.album.id,
+      albumTitle: track.album.title,
+      artist: track.album.artist.name
+    }
+  end
+
+  defp get_track_review_entry!(id, viewer_id) do
+    Repo.one!(
+      from(r in Review,
+        join: u in assoc(r, :user),
+        join: t in assoc(r, :track),
+        join: a in assoc(t, :album),
+        join: ar in assoc(a, :artist),
+        left_join: rt in Rating,
+        on: rt.user_id == r.user_id and rt.track_id == t.id,
+        where: r.id == ^id,
+        select: %{
+          review: r,
+          user: u,
+          track: t,
+          album: a,
+          artist: ar,
+          rating: rt.value,
+          likes_count: fragment("(SELECT count(*) FROM review_likes WHERE review_id = ?)", r.id),
+          comments_count:
+            fragment("(SELECT count(*) FROM review_comments WHERE review_id = ?)", r.id),
+          liked:
+            fragment(
+              "EXISTS (SELECT 1 FROM review_likes WHERE review_id = ? AND user_id = ?)",
+              r.id,
+              type(^viewer_id, :binary_id)
+            )
+        }
+      )
+    )
+  end
+
   @doc "Cria ou altera a nota do usuário para o álbum. `value` vai de 0.5 a 5."
   def rate_album(%User{} = user, album_id, value) when is_number(value) do
     with {:ok, album} <- Catalog.fetch_album(album_id) do
@@ -48,13 +212,15 @@ defmodule Jukeboxd.Reviews do
         if previous == rating.value do
           {:ok, nil}
         else
-          Social.replace(
-            user,
-            :rated,
-            :album,
-            album.id,
-            Map.put(Social.album_meta(album), :rating, rating.value / 2)
-          )
+          Repo.transaction(fn ->
+            Social.replace(
+              user,
+              :rated,
+              :album,
+              album.id,
+              Map.put(Social.album_meta(album), :rating, rating.value / 2)
+            )
+          end)
         end
       end)
       |> Repo.transaction()
@@ -78,8 +244,10 @@ defmodule Jukeboxd.Reviews do
         from(r in Rating, where: r.user_id == ^user.id and r.album_id == ^album.id)
       )
       |> Multi.run(:stats, fn repo, _changes -> {:ok, refresh_album_stats(repo, album.id)} end)
-      |> Multi.run(:activity, fn _repo, _changes ->
-        {:ok, Social.unrecord(user, :rated, :album, album.id)}
+      |> Multi.run(:activity, fn _repo, %{delete: {count, _}} ->
+        if count > 0,
+          do: Repo.transaction(fn -> Social.unrecord(user, :rated, :album, album.id) end),
+          else: {:ok, nil}
       end)
       |> Repo.transaction()
       |> case do
@@ -114,7 +282,7 @@ defmodule Jukeboxd.Reviews do
     {limit, offset} = Pagination.limit_offset(params, 20)
 
     entries_query(viewer_id)
-    |> where([r], r.album_id == ^album_id)
+    |> where([r], r.album_id == ^album_id and is_nil(r.deleted_at))
     |> order_by([r], desc: r.inserted_at)
     |> limit(^limit)
     |> offset(^offset)
@@ -123,13 +291,60 @@ defmodule Jukeboxd.Reviews do
 
   def list_reviews_by_user(user_id, params \\ %{}, viewer_id \\ nil) do
     {limit, offset} = Pagination.limit_offset(params, 20)
+    fetch_limit = limit + offset
 
-    entries_query(viewer_id)
-    |> where([r], r.user_id == ^user_id)
-    |> order_by([r], desc: r.inserted_at)
-    |> limit(^limit)
-    |> offset(^offset)
-    |> Repo.all()
+    album_reviews =
+      Repo.all(
+        from(r in entries_query(viewer_id),
+          where: r.user_id == ^user_id and is_nil(r.deleted_at),
+          order_by: [desc: r.inserted_at],
+          limit: ^fetch_limit
+        )
+      )
+
+    track_reviews =
+      list_track_reviews_by_user(user_id, %{"limit" => Integer.to_string(fetch_limit)}, viewer_id)
+
+    (album_reviews ++ track_reviews)
+    |> Enum.sort_by(& &1.review.inserted_at, {:desc, DateTime})
+    |> Enum.drop(offset)
+    |> Enum.take(limit)
+  end
+
+  def list_track_reviews_by_user(user_id, params \\ %{}, viewer_id \\ nil) do
+    {limit, offset} = Pagination.limit_offset(params, 20)
+
+    Repo.all(
+      from(r in Review,
+        join: u in assoc(r, :user),
+        join: t in assoc(r, :track),
+        join: a in assoc(t, :album),
+        join: ar in assoc(a, :artist),
+        left_join: rt in Rating,
+        on: rt.user_id == r.user_id and rt.track_id == t.id,
+        where: r.user_id == ^user_id and is_nil(r.deleted_at),
+        order_by: [desc: r.inserted_at],
+        limit: ^limit,
+        offset: ^offset,
+        select: %{
+          review: r,
+          user: u,
+          track: t,
+          album: a,
+          artist: ar,
+          rating: rt.value,
+          likes_count: fragment("(SELECT count(*) FROM review_likes WHERE review_id = ?)", r.id),
+          comments_count:
+            fragment("(SELECT count(*) FROM review_comments WHERE review_id = ?)", r.id),
+          liked:
+            fragment(
+              "EXISTS (SELECT 1 FROM review_likes WHERE review_id = ? AND user_id = ?)",
+              r.id,
+              type(^viewer_id, :binary_id)
+            )
+        }
+      )
+    )
   end
 
   def create_review(%User{} = user, album_id, attrs) do
@@ -146,7 +361,7 @@ defmodule Jukeboxd.Reviews do
           |> Social.album_meta()
           |> Map.merge(%{excerpt: excerpt(review.body), rating: rating && rating / 2})
 
-        Social.record(user, :reviewed, :review, review.id, meta)
+        Repo.transaction(fn -> Social.record(user, :reviewed, :review, review.id, meta) end)
       end)
       |> Repo.transaction()
       |> case do
@@ -161,15 +376,24 @@ defmodule Jukeboxd.Reviews do
       Multi.new()
       |> Multi.update(:review, Review.changeset(review, attrs))
       |> Multi.run(:activity, fn _repo, %{review: updated} ->
-        {:ok,
-         Social.merge_metadata(user, :reviewed, :review, updated.id, %{
-           excerpt: excerpt(updated.body)
-         })}
+        Repo.transaction(fn ->
+          Social.merge_metadata(user, :reviewed, :review, updated.id, %{
+            excerpt: excerpt(updated.body)
+          })
+        end)
       end)
       |> Repo.transaction()
       |> case do
-        {:ok, %{review: updated}} -> {:ok, get_entry!(updated.id, user.id)}
-        {:error, _step, reason, _changes} -> {:error, reason}
+        {:ok, %{review: updated}} ->
+          entry =
+            if updated.track_id,
+              do: get_track_review_entry!(updated.id, user.id),
+              else: get_entry!(updated.id, user.id)
+
+          {:ok, entry}
+
+        {:error, _step, reason, _changes} ->
+          {:error, reason}
       end
     end
   end
@@ -177,9 +401,14 @@ defmodule Jukeboxd.Reviews do
   def delete_review(%User{} = user, review_id) do
     with {:ok, review} <- fetch_owned_review(user, review_id) do
       Multi.new()
-      |> Multi.delete(:review, review)
+      |> Multi.update(
+        :review,
+        Ecto.Changeset.change(review,
+          deleted_at: DateTime.utc_now() |> DateTime.truncate(:second)
+        )
+      )
       |> Multi.run(:activity, fn _repo, _changes ->
-        {:ok, Social.unrecord(user, :reviewed, :review, review.id)}
+        Repo.transaction(fn -> Social.unrecord(user, :reviewed, :review, review.id) end)
       end)
       |> Repo.transaction()
       |> case do
@@ -193,7 +422,7 @@ defmodule Jukeboxd.Reviews do
 
   defp fetch_review(id) do
     with {:ok, uuid} <- Ecto.UUID.cast(id),
-         %Review{} = review <- Repo.get(Review, uuid) do
+         %Review{deleted_at: nil} = review <- Repo.get(Review, uuid) do
       {:ok, review}
     else
       _ -> {:error, :not_found}

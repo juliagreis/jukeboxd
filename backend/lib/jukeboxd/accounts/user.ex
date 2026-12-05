@@ -16,7 +16,7 @@ defmodule Jukeboxd.Accounts.User do
     timestamps()
   end
 
-  @doc "Changeset de cadastro: valida os dados e gera o hash bcrypt da senha."
+  @doc "Changeset de cadastro: valida os dados e gera o hash PBKDF2 da senha."
   def registration_changeset(user, attrs) do
     user
     |> cast(attrs, [:name, :handle, :email, :password])
@@ -26,12 +26,10 @@ defmodule Jukeboxd.Accounts.User do
     |> validate_handle()
     |> validate_format(:email, @email_format, message: "informe um e-mail válido")
     |> validate_length(:email, max: 160)
-    # bcrypt só considera os 72 primeiros bytes da senha
     |> validate_length(:password,
       min: 6,
-      max: 72,
-      count: :bytes,
-      message: "deve ter entre 6 e 72 caracteres"
+      max: 100,
+      message: "deve ter entre 6 e 100 caracteres"
     )
     |> unique_constraint(:email, message: "já está em uso")
     |> unique_constraint(:handle, message: "já está em uso")
@@ -49,6 +47,15 @@ defmodule Jukeboxd.Accounts.User do
     |> validate_length(:bio, max: 300)
     |> validate_length(:avatar_url, max: 500)
     |> unique_constraint(:handle, message: "já está em uso")
+  end
+
+  @doc "Changeset para definir uma nova senha sem expor o hash ao chamador."
+  def password_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:password])
+    |> validate_required([:password], message: "não pode ficar em branco")
+    |> validate_length(:password, min: 6, max: 100, message: "deve ter entre 6 e 100 caracteres")
+    |> hash_password()
   end
 
   defp validate_name(changeset),
@@ -85,7 +92,7 @@ defmodule Jukeboxd.Accounts.User do
 
   defp hash_password(%Ecto.Changeset{valid?: true, changes: %{password: password}} = changeset) do
     changeset
-    |> put_change(:password_hash, Bcrypt.hash_pwd_salt(password))
+    |> put_change(:password_hash, Pbkdf2.hash_pwd_salt(password))
     |> delete_change(:password)
   end
 

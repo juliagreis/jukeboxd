@@ -6,8 +6,8 @@
 <title>Estatísticas — Jukeboxd</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;1,500;1,600&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../css/main.css">
-<link rel="stylesheet" href="../css/pages.css">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/pages.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -65,8 +65,9 @@
 
       <div class="chart-block card" style="margin-bottom:0">
         <h3>Resumo do ano</h3>
-        <button class="btn btn--primary btn--block" id="export-btn" type="button">Exportar meu retrospecto anual</button>
-        <p style="margin-top:12px;font-size:.82rem;color:var(--text-faint)">Gera um resumo em imagem para compartilhar nas redes.</p>
+        <button class="btn btn--primary btn--block" id="export-btn" type="button">Baixar retrospecto anual (CSV)</button>
+        <button class="btn btn--ghost btn--block" id="share-image-btn" type="button" style="margin-top:10px" disabled>Preparando imagem…</button>
+        <p style="margin-top:12px;font-size:.82rem;color:var(--text-faint)">Exporte os dados em CSV ou gere uma imagem da sua retrospectiva anual.</p>
       </div>
     </div>
 
@@ -101,9 +102,8 @@
   </div>
 </footer>
 
-<script src="../js/api.js"></script>
-<script src="../js/data.js"></script>
-<script src="../js/main.js"></script>
-<script src="../js/stats.js"></script>
+<script src="js/api.js"></script>
+<script src="js/main.js"></script>
+<script src="js/stats.js"></script>
 </body>
 </html>

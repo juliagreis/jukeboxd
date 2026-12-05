@@ -2,9 +2,8 @@ defmodule Jukeboxd.Catalog do
   @moduledoc """
   Contexto do catálogo musical (artistas, álbuns, faixas).
 
-  Hoje o catálogo é populado por `priv/repo/seeds.exs`. A integração com o
-  MusicBrainz entra aqui depois: o contexto passará a gravar (upsert por `mbid`)
-  o que for buscado na API externa.
+  O catálogo é populado por `priv/repo/seeds.exs` e pode sincronizar resultados
+  do MusicBrainz sob demanda por meio de `Jukeboxd.Catalog.Sync`.
   """
 
   import Ecto.Query, warn: false
@@ -13,6 +12,8 @@ defmodule Jukeboxd.Catalog do
   alias Jukeboxd.Pagination
   alias Jukeboxd.Catalog.{Album, Artist, Track}
   alias Jukeboxd.Catalog.Sync
+  alias Jukeboxd.Library.{DiaryEntry, Favorite}
+  alias Jukeboxd.Reviews.Rating
 
   ## Álbuns
 
@@ -22,6 +23,113 @@ defmodule Jukeboxd.Catalog do
       {:ok, Repo.preload(album, :artist)}
     else
       _ -> {:error, :not_found}
+    end
+  end
+
+  def fetch_track(id) do
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Track{} = track <- Repo.get(Track, uuid) do
+      {:ok, Repo.preload(track, album: :artist)}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  def recommendations(user_id, limit \\ 6) do
+    album_genres =
+      Repo.all(
+        from(d in DiaryEntry,
+          join: a in Album,
+          on: a.id == d.album_id,
+          where: d.user_id == ^user_id and not is_nil(a.genre),
+          select: a.genre
+        )
+      )
+
+    track_genres =
+      Repo.all(
+        from(d in DiaryEntry,
+          join: t in assoc(d, :track),
+          join: a in assoc(t, :album),
+          where: d.user_id == ^user_id and not is_nil(a.genre),
+          select: a.genre
+        )
+      )
+
+    listened_genres =
+      (album_genres ++ track_genres)
+      |> Enum.frequencies()
+      |> Enum.sort_by(fn {_genre, count} -> -count end)
+      |> Enum.take(4)
+      |> Enum.map(&elem(&1, 0))
+
+    track_listens =
+      Repo.all(
+        from(d in DiaryEntry,
+          join: t in assoc(d, :track),
+          where: d.user_id == ^user_id,
+          select: t.album_id
+        )
+      )
+
+    track_favorites =
+      Repo.all(
+        from(f in Favorite,
+          join: t in assoc(f, :track),
+          where: f.user_id == ^user_id,
+          select: t.album_id
+        )
+      )
+
+    excluded =
+      (Repo.all(
+         from(d in DiaryEntry,
+           where: d.user_id == ^user_id and not is_nil(d.album_id),
+           select: d.album_id
+         )
+       ) ++
+         track_listens ++
+         track_favorites ++
+         Repo.all(
+           from(f in Favorite,
+             where: f.user_id == ^user_id and not is_nil(f.album_id),
+             select: f.album_id
+           )
+         ) ++
+         Repo.all(
+           from(r in Rating,
+             where: r.user_id == ^user_id and not is_nil(r.album_id),
+             select: r.album_id
+           )
+         ))
+      |> Enum.uniq()
+
+    preferred =
+      if listened_genres == [] do
+        []
+      else
+        base_albums()
+        |> where([album: a], a.genre in ^listened_genres and a.id not in ^excluded)
+        |> order_by([album: a], desc: a.rating_avg, desc: a.ratings_count)
+        |> limit(^limit)
+        |> Repo.all()
+        |> Enum.map(fn album -> {album, "Porque você escutou #{album.genre}"} end)
+      end
+
+    if length(preferred) >= limit do
+      preferred
+    else
+      ids = Enum.map(preferred, fn {album, _reason} -> album.id end)
+
+      fallback =
+        base_albums()
+        |> where([album: a], a.id not in ^(excluded ++ ids))
+        |> order_by([album: a], desc: a.ratings_count, desc: a.rating_avg)
+        |> limit(^(limit - length(preferred)))
+        |> Repo.all()
+        |> Enum.map(&{&1, "Popular entre os ouvintes do Jukeboxd"})
+
+      preferred ++ fallback
     end
   end
 
@@ -58,6 +166,29 @@ defmodule Jukeboxd.Catalog do
     Repo.all(from(t in Track, where: t.album_id == ^album_id, order_by: t.position))
   end
 
+  def search_tracks(query, limit \\ 30, page \\ 1, sort \\ "relevance") do
+    pattern = "%" <> String.replace(query || "", ["\\", "%", "_"], fn c -> "\\" <> c end) <> "%"
+    {limit, offset} = Pagination.limit_offset(%{"limit" => limit, "page" => page})
+
+    ordering =
+      case sort do
+        "duration" -> [desc: :length_ms, asc: :title]
+        _ -> [asc: :title, asc: :position]
+      end
+
+    Repo.all(
+      from(t in Track,
+        join: a in assoc(t, :album),
+        join: ar in assoc(a, :artist),
+        where: ilike(t.title, ^pattern),
+        order_by: ^ordering,
+        limit: ^limit,
+        offset: ^offset,
+        select: {t, a, ar}
+      )
+    )
+  end
+
   @doc "Outros álbuns do mesmo artista e álbuns do mesmo gênero (barra lateral da página do álbum)."
   def related_albums(%Album{} = album, limit \\ 6) do
     more_from_artist =
@@ -88,9 +219,15 @@ defmodule Jukeboxd.Catalog do
   def list_artists(params \\ %{}) do
     {limit, offset} = Pagination.limit_offset(params)
 
+    ordering =
+      case params["sort"] do
+        "recent" -> [desc: :inserted_at, asc: :name]
+        _ -> [asc: :name]
+      end
+
     Artist
     |> filter_artist_name(params["q"])
-    |> order_by([ar], ar.name)
+    |> order_by(^ordering)
     |> limit(^limit)
     |> offset(^offset)
     |> Repo.all()
@@ -115,21 +252,25 @@ defmodule Jukeboxd.Catalog do
   @doc "Busca primeiro no banco; se vazio, agenda/importa o primeiro resultado MusicBrainz."
   def search(params) do
     query = params["q"] || ""
-    albums = list_albums(Map.put(params, "limit", params[:limit] || params["limit"] || "20"))
+    albums = list_albums(params)
     artists = list_artists(%{"q" => query, "limit" => params["limit"] || "20"})
 
-    if albums == [] and query != "" do
+    page_one_albums =
+      if params["page"] in [nil, "1", 1],
+        do: albums,
+        else: list_albums(Map.put(params, "page", "1"))
+
+    if albums == [] and page_one_albums == [] and query != "" do
       cache_key = {:music_brainz_search, String.downcase(query)}
 
-      results =
-        Cachex.fetch!(:jukeboxd_cache, cache_key, fn _ ->
-          case remote_search(query) do
-            {:ok, found} -> {:commit, found, ttl: :timer.minutes(10)}
-            :error -> {:ignore, []}
-          end
-        end)
+      Cachex.fetch!(:jukeboxd_cache, cache_key, fn _ ->
+        case remote_search(query, 100) do
+          {:ok, found} -> {:commit, found, ttl: :timer.minutes(10)}
+          :error -> {:ignore, []}
+        end
+      end)
 
-      %{albums: results, artists: artists}
+      %{albums: list_albums(params), artists: artists}
     else
       %{albums: albums, artists: artists}
     end
@@ -148,8 +289,8 @@ defmodule Jukeboxd.Catalog do
 
   def ensure_synced(%Album{} = album), do: {:ok, album}
 
-  defp remote_search(query) do
-    case Jukeboxd.MusicBrainz.client().search_release_groups(query, limit: 10) do
+  defp remote_search(query, limit) do
+    case Jukeboxd.MusicBrainz.client().search_release_groups(query, limit: limit) do
       {:ok, %{"release-groups" => groups}} ->
         {:ok,
          groups
@@ -213,6 +354,24 @@ defmodule Jukeboxd.Catalog do
 
   defp sort(query, "year"), do: order_by(query, [album: a], desc: a.release_year, asc: a.title)
   defp sort(query, "popular"), do: order_by(query, [album: a], desc: a.ratings_count)
+
+  defp sort(query, "weekly") do
+    week_start = Date.add(Date.utc_today(), -6)
+
+    order_by(query, [album: a],
+      desc:
+        fragment(
+          "((SELECT count(*) FROM diary_entries d WHERE d.album_id = ? AND d.listened_on >= ?) + (SELECT count(*) FROM diary_entries d JOIN tracks t ON t.id = d.track_id WHERE t.album_id = ? AND d.listened_on >= ?))",
+          a.id,
+          ^week_start,
+          a.id,
+          ^week_start
+        ),
+      desc: a.rating_avg,
+      asc: a.title
+    )
+  end
+
   defp sort(query, _), do: order_by(query, [album: a], asc: a.title)
 
   # escapa %, _ e \ para que o termo digitado não vire curinga do LIKE

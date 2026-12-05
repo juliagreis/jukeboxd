@@ -8,7 +8,9 @@ defmodule JukeboxdWeb.Endpoint do
     store: :cookie,
     key: "_jukeboxd_key",
     signing_salt: "6IidPxYp",
-    same_site: "Lax"
+    same_site: "Lax",
+    http_only: true,
+    secure: Application.compile_env(:jukeboxd, :session_secure, false)
   ]
 
   socket("/live", Phoenix.LiveView.Socket,
@@ -26,8 +28,8 @@ defmodule JukeboxdWeb.Endpoint do
     from: :jukeboxd,
     gzip: not code_reloading?,
     only:
-      ~w(index.html login.html register.html album.html lists.html list-detail.html profile.html search.html stats.html favicon.ico robots.txt),
-    only_matching: ~w(css js images fonts),
+      ~w(index.html login.html register.html album.html artist.html track.html lists.html list-detail.html profile.html search.html stats.html favicon.ico robots.txt),
+    only_matching: ~w(css js images fonts uploads),
     raise_on_missing_only: code_reloading?
   )
 
@@ -47,7 +49,7 @@ defmodule JukeboxdWeb.Endpoint do
   plug(Plug.Telemetry, event_prefix: [:phoenix, :endpoint])
 
   plug(Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
+    parsers: [:urlencoded, {:multipart, length: 2_500_000}, :json],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
   )

@@ -6,8 +6,8 @@
 <title>Buscar — Jukeboxd</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;1,500;1,600&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../css/main.css">
-<link rel="stylesheet" href="../css/pages.css">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/pages.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -61,17 +61,13 @@
 
       <aside class="side-panel">
         <div class="filter-rail card" style="padding:22px">
-          <div class="filter-group">
+          <div class="filter-group" id="genre-filter-group">
             <h3>Gênero</h3>
             <div class="filter-chip-row" id="genre-chips"></div>
           </div>
-          <div class="filter-group">
+          <div class="filter-group" id="sort-filter-group">
             <h3>Ordenar por</h3>
-            <div class="filter-chip-row">
-              <button class="chip is-on" data-sort="relevance">Relevância</button>
-              <button class="chip" data-sort="rating">Melhor avaliados</button>
-              <button class="chip" data-sort="year">Mais recentes</button>
-            </div>
+            <div class="filter-chip-row" id="sort-chips"></div>
           </div>
         </div>
       </aside>
@@ -90,9 +86,8 @@
   </div>
 </footer>
 
-<script src="../js/api.js"></script>
-<script src="../js/data.js"></script>
-<script src="../js/main.js"></script>
-<script src="../js/search.js"></script>
+<script src="js/api.js"></script>
+<script src="js/main.js"></script>
+<script src="js/search.js"></script>
 </body>
 </html>

@@ -12,6 +12,8 @@ config :jukeboxd, JukeboxdWeb.Endpoint,
     ]
   ]
 
+config :jukeboxd, :session_secure, true
+
 # Do not print debug messages in production
 config :logger, level: :info
 

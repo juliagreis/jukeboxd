@@ -59,7 +59,7 @@ defmodule Jukeboxd.Pagination do
 
   defp to_int(value, default) when is_binary(value) do
     case Integer.parse(value) do
-      {n, _rest} -> n
+      {n, ""} -> n
       :error -> default
     end
   end

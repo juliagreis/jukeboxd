@@ -1,0 +1,2 @@
+# User-uploaded avatar files are runtime data, not application source.
+/backend/priv/static/uploads/avatars/
