@@ -1,2 +1,10 @@
 # User-uploaded avatar files are runtime data, not application source.
 /backend/priv/static/uploads/avatars/
+
+# Elixir build artifacts
+/backend/_build/
+/backend/deps/
+/backend/.elixir_ls/
+/backend/erl_crash.dump
+*.ez
+/backend/tmp/
