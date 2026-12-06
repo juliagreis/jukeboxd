@@ -1,4 +1,5 @@
 defmodule Jukeboxd.Library.Favorite do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "favorites" do

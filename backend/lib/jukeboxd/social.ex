@@ -25,15 +25,17 @@ defmodule Jukeboxd.Social do
   end
 
   def unfollow(user, handle) do
-    with %{} = target <- Accounts.get_user_by_handle(handle) do
-      Repo.delete_all(
-        from(f in Follow, where: f.follower_id == ^user.id and f.followee_id == ^target.id)
-      )
+    case Accounts.get_user_by_handle(handle) do
+      %{} = target ->
+        Repo.delete_all(
+          from(f in Follow, where: f.follower_id == ^user.id and f.followee_id == ^target.id)
+        )
 
-      unrecord(user, :followed, :user, target.id)
-      :ok
-    else
-      nil -> {:error, :not_found}
+        unrecord(user, :followed, :user, target.id)
+        :ok
+
+      nil ->
+        {:error, :not_found}
     end
   end
 

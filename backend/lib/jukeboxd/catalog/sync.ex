@@ -113,76 +113,79 @@ defmodule Jukeboxd.Catalog.Sync do
   end
 
   defp persist_tracks(album, media) do
-    rows =
-      media
-      |> Enum.with_index(1)
-      |> Enum.flat_map(fn {medium, disc_idx} ->
-        disc_number = parse_positive_int(medium["position"], disc_idx)
-
-        (medium["tracks"] || [])
-        |> Enum.map(fn track ->
-          %{
-            disc_number: disc_number,
-            title: track["title"] || get_in(track, ["recording", "title"]) || "Sem título",
-            length_ms: track["length"] || get_in(track, ["recording", "length"]),
-            mbid: get_in(track, ["recording", "id"]) || track["id"]
-          }
-        end)
-      end)
-      |> Enum.with_index(1)
+    rows = extract_track_rows(media)
 
     if rows == [] do
       album
     else
-      {:ok, updated_album} =
-        Repo.transaction(fn ->
-          mbids = rows |> Enum.map(fn {row, _pos} -> row.mbid end) |> Enum.reject(&is_nil/1)
-
-          taken_mbids =
-            if mbids == [] do
-              MapSet.new()
-            else
-              Repo.all(
-                from(t in Track,
-                  where: t.mbid in ^mbids and t.album_id != ^album.id,
-                  select: t.mbid
-                )
-              )
-              |> MapSet.new()
-            end
-
-          Enum.each(rows, fn {row, position} ->
-            safe_mbid =
-              if row.mbid && !MapSet.member?(taken_mbids, row.mbid), do: row.mbid, else: nil
-
-            attrs = [
-              album_id: album.id,
-              position: position,
-              disc_number: row.disc_number,
-              title: row.title,
-              length_ms: row.length_ms,
-              mbid: safe_mbid
-            ]
-
-            Repo.insert!(struct(Track, attrs),
-              on_conflict: {:replace, [:disc_number, :title, :length_ms, :mbid, :updated_at]},
-              conflict_target: [:album_id, :position]
-            )
-          end)
-
-          count = length(rows)
-
-          Repo.delete_all(
-            from(t in Track, where: t.album_id == ^album.id and t.position > ^count)
-          )
-
-          album
-          |> Ecto.Changeset.change(tracks_count: count)
-          |> Repo.update!()
-        end)
-
+      {:ok, updated_album} = Repo.transaction(fn -> upsert_tracks_and_count(album, rows) end)
       updated_album
     end
+  end
+
+  defp extract_track_rows(media) do
+    media
+    |> Enum.with_index(1)
+    |> Enum.flat_map(fn {medium, disc_idx} ->
+      disc_number = parse_positive_int(medium["position"], disc_idx)
+      Enum.map(medium["tracks"] || [], &build_track_row(&1, disc_number))
+    end)
+    |> Enum.with_index(1)
+  end
+
+  defp build_track_row(track, disc_number) do
+    %{
+      disc_number: disc_number,
+      title: track["title"] || get_in(track, ["recording", "title"]) || "Sem título",
+      length_ms: track["length"] || get_in(track, ["recording", "length"]),
+      mbid: get_in(track, ["recording", "id"]) || track["id"]
+    }
+  end
+
+  defp upsert_tracks_and_count(album, rows) do
+    taken_mbids = fetch_taken_mbids(album.id, rows)
+    Enum.each(rows, &upsert_track(album.id, &1, taken_mbids))
+    count = length(rows)
+
+    Repo.delete_all(from(t in Track, where: t.album_id == ^album.id and t.position > ^count))
+
+    album
+    |> Ecto.Changeset.change(tracks_count: count)
+    |> Repo.update!()
+  end
+
+  defp fetch_taken_mbids(album_id, rows) do
+    mbids = rows |> Enum.map(fn {row, _pos} -> row.mbid end) |> Enum.reject(&is_nil/1)
+
+    if mbids == [] do
+      MapSet.new()
+    else
+      Repo.all(
+        from(t in Track,
+          where: t.mbid in ^mbids and t.album_id != ^album_id,
+          select: t.mbid
+        )
+      )
+      |> MapSet.new()
+    end
+  end
+
+  defp upsert_track(album_id, {row, position}, taken_mbids) do
+    safe_mbid = if row.mbid && !MapSet.member?(taken_mbids, row.mbid), do: row.mbid, else: nil
+
+    attrs = [
+      album_id: album_id,
+      position: position,
+      disc_number: row.disc_number,
+      title: row.title,
+      length_ms: row.length_ms,
+      mbid: safe_mbid
+    ]
+
+    Repo.insert!(struct(Track, attrs),
+      on_conflict: {:replace, [:disc_number, :title, :length_ms, :mbid, :updated_at]},
+      conflict_target: [:album_id, :position]
+    )
   end
 
   defp parse_positive_int(value, _default) when is_integer(value) and value > 0, do: value

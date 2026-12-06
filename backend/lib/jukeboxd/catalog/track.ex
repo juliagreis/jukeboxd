@@ -1,4 +1,5 @@
 defmodule Jukeboxd.Catalog.Track do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "tracks" do

@@ -22,10 +22,12 @@ defmodule JukeboxdWeb.SocialController do
   def following(conn, %{"handle" => handle}), do: users(conn, handle, &Social.following/1)
 
   defp users(conn, handle, fun) do
-    with %{} = user <- Accounts.get_user_by_handle(handle) do
-      json(conn, %{data: Enum.map(fun.(user.id), &Serializers.user/1)})
-    else
-      nil -> {:error, :not_found}
+    case Accounts.get_user_by_handle(handle) do
+      %{} = user ->
+        json(conn, %{data: Enum.map(fun.(user.id), &Serializers.user/1)})
+
+      nil ->
+        {:error, :not_found}
     end
   end
 

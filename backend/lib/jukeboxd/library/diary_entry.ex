@@ -1,4 +1,5 @@
 defmodule Jukeboxd.Library.DiaryEntry do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "diary_entries" do

@@ -39,10 +39,12 @@ defmodule JukeboxdWeb.AvatarStorage do
 
   @doc "Devolve `{content_type, data}` do avatar pelo nome do arquivo, ou `nil`."
   def fetch(filename) do
-    with {:ok, id} <- id_from(filename) do
-      Repo.one(from(a in "avatars", where: a.id == ^id, select: {a.content_type, a.data}))
-    else
-      _ -> nil
+    case id_from(filename) do
+      {:ok, id} ->
+        Repo.one(from(a in "avatars", where: a.id == ^id, select: {a.content_type, a.data}))
+
+      _ ->
+        nil
     end
   end
 

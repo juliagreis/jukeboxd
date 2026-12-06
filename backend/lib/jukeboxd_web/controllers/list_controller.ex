@@ -14,11 +14,13 @@ defmodule JukeboxdWeb.ListController do
 
   @doc "GET /api/users/:handle/lists"
   def by_user(conn, %{"handle" => handle}) do
-    with %{} = owner <- Accounts.get_user_by_handle(handle) do
-      lists = Lists.list_for_user(owner.id, conn.assigns.current_user)
-      json(conn, %{data: Enum.map(lists, &serialize/1)})
-    else
-      nil -> {:error, :not_found}
+    case Accounts.get_user_by_handle(handle) do
+      %{} = owner ->
+        lists = Lists.list_for_user(owner.id, conn.assigns.current_user)
+        json(conn, %{data: Enum.map(lists, &serialize/1)})
+
+      nil ->
+        {:error, :not_found}
     end
   end
 

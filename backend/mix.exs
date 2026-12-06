@@ -43,7 +43,6 @@ defmodule Jukeboxd.MixProject do
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
-      {:phoenix_live_dashboard, "~> 0.8.3"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 1.0"},
@@ -55,7 +54,6 @@ defmodule Jukeboxd.MixProject do
       {:oban, "~> 2.19"},
       {:cachex, "~> 4.0"},
       {:hammer, "~> 7.0"},
-      {:ex_machina, "~> 2.8", only: :test},
       {:mox, "~> 1.2", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]

@@ -1,4 +1,5 @@
 defmodule Jukeboxd.Catalog.Artist do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "artists" do

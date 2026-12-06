@@ -258,18 +258,22 @@ defmodule Jukeboxd.Catalog do
     query = String.trim(params["q"] || "")
 
     if query != "" and params["page"] in [nil, "", "1", 1] do
-      Cachex.fetch(:jukeboxd_cache, {:music_brainz_search, String.downcase(query)}, fn _ ->
-        case remote_search(query, 100) do
-          {:ok, found} -> {:commit, length(found), expire: :timer.hours(24)}
-          :error -> {:ignore, 0}
-        end
-      end)
+      maybe_import_remote_search(query)
     end
 
     %{
       albums: list_albums(params),
       artists: list_artists(%{"q" => query, "limit" => params["limit"] || "20"})
     }
+  end
+
+  defp maybe_import_remote_search(query) do
+    Cachex.fetch(:jukeboxd_cache, {:music_brainz_search, String.downcase(query)}, fn _ ->
+      case remote_search(query, 100) do
+        {:ok, found} -> {:commit, length(found), expire: :timer.hours(24)}
+        :error -> {:ignore, 0}
+      end
+    end)
   end
 
   def sync_release_group(mbid), do: Sync.sync_release_group(mbid)

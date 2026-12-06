@@ -1,4 +1,5 @@
 defmodule Jukeboxd.Accounts.User do
+  @moduledoc false
   use Jukeboxd.Schema
 
   @handle_format ~r/^[a-z0-9_.]{3,20}$/

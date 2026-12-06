@@ -124,10 +124,7 @@ defmodule Jukeboxd.Lists do
 
       case %List{user_id: user.id} |> changeset(attrs) |> Repo.insert() do
         {:ok, list} ->
-          if list.is_public do
-            {:ok, _} = Social.record(user, :created_list, :list, list.id, %{title: list.title})
-          end
-
+          maybe_record_list_created(user, list)
           list
 
         {:error, changeset} ->
@@ -135,6 +132,12 @@ defmodule Jukeboxd.Lists do
       end
     end)
   end
+
+  defp maybe_record_list_created(user, %List{is_public: true} = list) do
+    {:ok, _} = Social.record(user, :created_list, :list, list.id, %{title: list.title})
+  end
+
+  defp maybe_record_list_created(_user, _list), do: :ok
 
   def update(%List{user_id: id} = list, user, attrs) when id == user.id do
     Repo.transaction(fn ->
@@ -179,58 +182,62 @@ defmodule Jukeboxd.Lists do
 
   def add_item(%List{id: list_id, user_id: owner}, user, attrs) when owner == user.id do
     with {:ok, album} <- Catalog.fetch_album(attrs["albumId"]) do
-      Repo.transaction(fn ->
-        Repo.one(from(l in List, where: l.id == ^list_id, lock: "FOR UPDATE"))
-        item_count = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :count)
-
-        if item_count >= @max_items_per_list do
-          changeset =
-            %ListItem{}
-            |> Changeset.change()
-            |> Changeset.add_error(:album_id, "uma lista pode ter no máximo 100 itens")
-
-          Repo.rollback(changeset)
-        end
-
-        last = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :max, :position)
-
-        result =
-          %ListItem{list_id: list_id, album_id: album.id, position: (last || 0) + 1}
-          |> Changeset.cast(%{"note" => attrs["note"]}, [:note])
-          |> Changeset.validate_length(:note, max: 500)
-          |> Changeset.unique_constraint(:album_id,
-            name: :list_items_list_id_album_id_index,
-            message: "já está na lista"
-          )
-          |> Changeset.unique_constraint(:position,
-            name: :list_items_list_id_position_index,
-            message: "tente novamente"
-          )
-          |> Repo.insert()
-
-        case result do
-          {:ok, item} ->
-            refresh_counts(list_id)
-            item
-
-          {:error, changeset} ->
-            Repo.rollback(changeset)
-        end
-      end)
+      Repo.transaction(fn -> do_add_item(list_id, album, attrs) end)
     end
   end
 
   def add_item(_list, _user, _attrs), do: {:error, :forbidden}
 
-  def remove_item(%List{id: list_id, user_id: owner}, user, item_id) when owner == user.id do
-    with {:ok, uuid} <- Ecto.UUID.cast(item_id) do
-      Repo.transaction(fn ->
-        Repo.delete_all(from(i in ListItem, where: i.id == ^uuid and i.list_id == ^list_id))
+  defp do_add_item(list_id, album, attrs) do
+    Repo.one(from(l in List, where: l.id == ^list_id, lock: "FOR UPDATE"))
+    item_count = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :count)
+
+    if item_count >= @max_items_per_list do
+      changeset =
+        %ListItem{}
+        |> Changeset.change()
+        |> Changeset.add_error(:album_id, "uma lista pode ter no máximo 100 itens")
+
+      Repo.rollback(changeset)
+    end
+
+    last = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :max, :position)
+
+    result =
+      %ListItem{list_id: list_id, album_id: album.id, position: (last || 0) + 1}
+      |> Changeset.cast(%{"note" => attrs["note"]}, [:note])
+      |> Changeset.validate_length(:note, max: 500)
+      |> Changeset.unique_constraint(:album_id,
+        name: :list_items_list_id_album_id_index,
+        message: "já está na lista"
+      )
+      |> Changeset.unique_constraint(:position,
+        name: :list_items_list_id_position_index,
+        message: "tente novamente"
+      )
+      |> Repo.insert()
+
+    case result do
+      {:ok, item} ->
         refresh_counts(list_id)
-      end)
-      |> to_ok()
-    else
-      :error -> {:error, :not_found}
+        item
+
+      {:error, changeset} ->
+        Repo.rollback(changeset)
+    end
+  end
+
+  def remove_item(%List{id: list_id, user_id: owner}, user, item_id) when owner == user.id do
+    case Ecto.UUID.cast(item_id) do
+      {:ok, uuid} ->
+        Repo.transaction(fn ->
+          Repo.delete_all(from(i in ListItem, where: i.id == ^uuid and i.list_id == ^list_id))
+          refresh_counts(list_id)
+        end)
+        |> to_ok()
+
+      :error ->
+        {:error, :not_found}
     end
   end
 
@@ -243,28 +250,32 @@ defmodule Jukeboxd.Lists do
     current = Repo.all(from(i in ListItem, where: i.list_id == ^list_id, select: i.id))
 
     if Enum.sort(ids) == Enum.sort(current) do
-      Repo.transaction(fn ->
-        Repo.update_all(
-          from(i in ListItem, where: i.list_id == ^list_id),
-          inc: [position: @position_shift]
-        )
-
-        ids
-        |> Enum.with_index(1)
-        |> Enum.each(fn {id, position} ->
-          Repo.update_all(
-            from(i in ListItem, where: i.id == ^id and i.list_id == ^list_id),
-            set: [position: position]
-          )
-        end)
-      end)
-      |> to_ok()
+      apply_item_order(list_id, ids)
     else
       {:error, :invalid_order}
     end
   end
 
   def reorder_items(_list, _user, _ids), do: {:error, :forbidden}
+
+  defp apply_item_order(list_id, ids) do
+    Repo.transaction(fn ->
+      Repo.update_all(
+        from(i in ListItem, where: i.list_id == ^list_id),
+        inc: [position: @position_shift]
+      )
+
+      ids
+      |> Enum.with_index(1)
+      |> Enum.each(fn {id, position} ->
+        Repo.update_all(
+          from(i in ListItem, where: i.id == ^id and i.list_id == ^list_id),
+          set: [position: position]
+        )
+      end)
+    end)
+    |> to_ok()
+  end
 
   defp normalize_id(id) when is_binary(id), do: String.downcase(id)
   defp normalize_id(_other), do: nil

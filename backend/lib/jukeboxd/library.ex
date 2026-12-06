@@ -22,24 +22,22 @@ defmodule Jukeboxd.Library do
 
   def add_track_favorite(%User{} = user, track_id) do
     with {:ok, track} <- Catalog.fetch_track(track_id) do
-      Repo.transaction(fn ->
-        already? = track_favorited?(user.id, track.id)
-
-        Repo.insert!(%Favorite{user_id: user.id, track_id: track.id},
-          on_conflict: :nothing,
-          conflict_target: {:unsafe_fragment, "(user_id, track_id) WHERE track_id IS NOT NULL"}
-        )
-
-        unless already?,
-          do: Social.record(user, :favorited, :track, track.id, track_activity_metadata(track))
-
-        track
-      end)
-      |> case do
-        {:ok, track} -> {:ok, track}
-        {:error, reason} -> {:error, reason}
-      end
+      Repo.transaction(fn -> insert_track_favorite(user, track) end)
     end
+  end
+
+  defp insert_track_favorite(user, track) do
+    already? = track_favorited?(user.id, track.id)
+
+    Repo.insert!(%Favorite{user_id: user.id, track_id: track.id},
+      on_conflict: :nothing,
+      conflict_target: {:unsafe_fragment, "(user_id, track_id) WHERE track_id IS NOT NULL"}
+    )
+
+    unless already?,
+      do: Social.record(user, :favorited, :track, track.id, track_activity_metadata(track))
+
+    track
   end
 
   def remove_track_favorite(%User{} = user, track_id) do
@@ -61,24 +59,22 @@ defmodule Jukeboxd.Library do
   @doc "Idempotente: favoritar duas vezes não gera erro, duplicata nem atividade repetida."
   def add_favorite(%User{} = user, album_id) do
     with {:ok, album} <- Catalog.fetch_album(album_id) do
-      case Repo.transaction(fn ->
-             already? = favorited?(user.id, album.id)
-
-             Repo.insert!(%Favorite{user_id: user.id, album_id: album.id},
-               on_conflict: :nothing,
-               conflict_target:
-                 {:unsafe_fragment, "(user_id, album_id) WHERE album_id IS NOT NULL"}
-             )
-
-             unless already?,
-               do: Social.record(user, :favorited, :album, album.id, Social.album_meta(album))
-
-             album
-           end) do
-        {:ok, _} -> {:ok, album}
-        {:error, reason} -> {:error, reason}
-      end
+      Repo.transaction(fn -> insert_album_favorite(user, album) end)
     end
+  end
+
+  defp insert_album_favorite(user, album) do
+    already? = favorited?(user.id, album.id)
+
+    Repo.insert!(%Favorite{user_id: user.id, album_id: album.id},
+      on_conflict: :nothing,
+      conflict_target: {:unsafe_fragment, "(user_id, album_id) WHERE album_id IS NOT NULL"}
+    )
+
+    unless already?,
+      do: Social.record(user, :favorited, :album, album.id, Social.album_meta(album))
+
+    album
   end
 
   def remove_favorite(%User{} = user, album_id) do
@@ -236,82 +232,113 @@ defmodule Jukeboxd.Library do
   def stats(user_id, year) do
     from_date = Date.new!(year, 1, 1)
     to_date = Date.new!(year + 1, 1, 1)
+    rating_start = DateTime.new!(from_date, ~T[00:00:00], "Etc/UTC")
+    rating_end = DateTime.new!(to_date, ~T[00:00:00], "Etc/UTC")
 
     entries =
       from(d in DiaryEntry,
         where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date
       )
 
-    monthly =
-      Repo.all(
-        from(d in entries,
-          group_by: fragment("date_part('month', ?)", d.listened_on),
-          select: {fragment("date_part('month', ?)", d.listened_on), count(d.id)}
-        )
+    monthly = monthly_listens(entries)
+    rating_avg = stats_rating_avg(user_id, rating_start, rating_end)
+
+    %{
+      year: year,
+      listens: Repo.aggregate(entries, :count),
+      albums:
+        Repo.one(from(d in entries, select: fragment("count(DISTINCT ?)", d.album_id))) || 0,
+      artists: stats_distinct_artists(user_id, from_date, to_date),
+      averageRating: if(rating_avg, do: Float.round(rating_avg / 2, 2), else: 0.0),
+      listensByMonth: for(month <- 1..12, do: %{month: month, count: Map.get(monthly, month, 0)}),
+      topAlbums: stats_top_albums(user_id, from_date, to_date),
+      topArtists: stats_top_artists(user_id, from_date, to_date),
+      topGenres: stats_top_genres(user_id, from_date, to_date),
+      topRated: stats_top_rated(user_id, rating_start, rating_end)
+    }
+  end
+
+  defp monthly_listens(entries) do
+    Repo.all(
+      from(d in entries,
+        group_by: fragment("date_part('month', ?)", d.listened_on),
+        select: {fragment("date_part('month', ?)", d.listened_on), count(d.id)}
       )
-      |> Map.new(fn {month, count} -> {trunc(month), count} end)
+    )
+    |> Map.new(fn {month, count} -> {trunc(month), count} end)
+  end
 
-    rating_start = DateTime.new!(from_date, ~T[00:00:00], "Etc/UTC")
-    rating_end = DateTime.new!(to_date, ~T[00:00:00], "Etc/UTC")
-
-    rating_avg =
-      Repo.one(
-        from(r in Rating,
-          where:
-            r.user_id == ^user_id and r.inserted_at >= ^rating_start and
-              r.inserted_at < ^rating_end,
-          select: type(avg(r.value), :float)
-        )
+  defp stats_rating_avg(user_id, rating_start, rating_end) do
+    Repo.one(
+      from(r in Rating,
+        where:
+          r.user_id == ^user_id and r.inserted_at >= ^rating_start and
+            r.inserted_at < ^rating_end,
+        select: type(avg(r.value), :float)
       )
+    )
+  end
 
-    top_albums =
-      Repo.all(
-        from(d in DiaryEntry,
-          join: a in Album,
-          on: a.id == d.album_id,
-          join: ar in Artist,
-          on: ar.id == a.artist_id,
-          where:
-            d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
-          group_by: [a.id, ar.id, ar.name],
-          order_by: [desc: count(d.id), asc: a.title],
-          limit: 5,
-          select: %{
-            id: a.id,
-            title: a.title,
-            artist: ar.name,
-            artistId: ar.id,
-            year: a.release_year,
-            cover: a.cover_url,
-            rating: a.rating_avg,
-            genre: a.genre,
-            listens: count(d.id)
-          }
-        )
+  defp stats_distinct_artists(user_id, from_date, to_date) do
+    Repo.one(
+      from(d in DiaryEntry,
+        join: a in Album,
+        on: a.id == d.album_id,
+        where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
+        select: fragment("count(DISTINCT ?)", a.artist_id)
       )
+    ) || 0
+  end
 
-    top_artists =
-      Repo.all(
-        from(d in DiaryEntry,
-          join: a in Album,
-          on: a.id == d.album_id,
-          join: ar in Artist,
-          on: ar.id == a.artist_id,
-          where:
-            d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
-          group_by: [ar.id, ar.name, ar.image_url],
-          order_by: [desc: count(d.id), asc: ar.name],
-          limit: 5,
-          select: %{
-            id: ar.id,
-            name: ar.name,
-            image: ar.image_url,
-            listens: count(d.id),
-            albums: count(a.id, :distinct)
-          }
-        )
+  defp stats_top_albums(user_id, from_date, to_date) do
+    Repo.all(
+      from(d in DiaryEntry,
+        join: a in Album,
+        on: a.id == d.album_id,
+        join: ar in Artist,
+        on: ar.id == a.artist_id,
+        where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
+        group_by: [a.id, ar.id, ar.name],
+        order_by: [desc: count(d.id), asc: a.title],
+        limit: 5,
+        select: %{
+          id: a.id,
+          title: a.title,
+          artist: ar.name,
+          artistId: ar.id,
+          year: a.release_year,
+          cover: a.cover_url,
+          rating: a.rating_avg,
+          genre: a.genre,
+          listens: count(d.id)
+        }
       )
+    )
+  end
 
+  defp stats_top_artists(user_id, from_date, to_date) do
+    Repo.all(
+      from(d in DiaryEntry,
+        join: a in Album,
+        on: a.id == d.album_id,
+        join: ar in Artist,
+        on: ar.id == a.artist_id,
+        where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
+        group_by: [ar.id, ar.name, ar.image_url],
+        order_by: [desc: count(d.id), asc: ar.name],
+        limit: 5,
+        select: %{
+          id: ar.id,
+          name: ar.name,
+          image: ar.image_url,
+          listens: count(d.id),
+          albums: count(a.id, :distinct)
+        }
+      )
+    )
+  end
+
+  defp stats_top_genres(user_id, from_date, to_date) do
     genre_counts =
       Repo.all(
         from(d in DiaryEntry,
@@ -328,63 +355,41 @@ defmodule Jukeboxd.Library do
 
     genre_total = Enum.reduce(genre_counts, 0, &(&1.listens + &2))
 
-    top_genres =
-      Enum.take(genre_counts, 6)
-      |> Enum.map(
-        &Map.put(
-          &1,
-          :pct,
-          if(genre_total > 0, do: round(&1.listens * 100 / genre_total), else: 0)
-        )
+    genre_counts
+    |> Enum.take(6)
+    |> Enum.map(
+      &Map.put(
+        &1,
+        :pct,
+        if(genre_total > 0, do: round(&1.listens * 100 / genre_total), else: 0)
       )
+    )
+  end
 
-    top_rated =
-      Repo.all(
-        from(r in Rating,
-          join: a in Album,
-          on: a.id == r.album_id,
-          join: ar in Artist,
-          on: ar.id == a.artist_id,
-          where:
-            r.user_id == ^user_id and r.inserted_at >= ^rating_start and
-              r.inserted_at < ^rating_end,
-          order_by: [desc: r.value, asc: a.title],
-          limit: 5,
-          select: %{
-            id: a.id,
-            title: a.title,
-            artist: ar.name,
-            artistId: ar.id,
-            year: a.release_year,
-            cover: a.cover_url,
-            rating: r.value / 2.0,
-            genre: a.genre
-          }
-        )
+  defp stats_top_rated(user_id, rating_start, rating_end) do
+    Repo.all(
+      from(r in Rating,
+        join: a in Album,
+        on: a.id == r.album_id,
+        join: ar in Artist,
+        on: ar.id == a.artist_id,
+        where:
+          r.user_id == ^user_id and r.inserted_at >= ^rating_start and
+            r.inserted_at < ^rating_end,
+        order_by: [desc: r.value, asc: a.title],
+        limit: 5,
+        select: %{
+          id: a.id,
+          title: a.title,
+          artist: ar.name,
+          artistId: ar.id,
+          year: a.release_year,
+          cover: a.cover_url,
+          rating: r.value / 2.0,
+          genre: a.genre
+        }
       )
-
-    %{
-      year: year,
-      listens: Repo.aggregate(entries, :count),
-      albums:
-        Repo.one(from(d in entries, select: fragment("count(DISTINCT ?)", d.album_id))) || 0,
-      artists:
-        Repo.one(
-          from(d in DiaryEntry,
-            join: a in Album,
-            on: a.id == d.album_id,
-            where:
-              d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
-            select: fragment("count(DISTINCT ?)", a.artist_id)
-          )
-        ) || 0,
-      averageRating: if(rating_avg, do: Float.round(rating_avg / 2, 2), else: 0.0),
-      listensByMonth: for(month <- 1..12, do: %{month: month, count: Map.get(monthly, month, 0)}),
-      topAlbums: top_albums,
-      topArtists: top_artists,
-      topGenres: top_genres,
-      topRated: top_rated
-    }
+    )
   end
 
   def stats_years(user_id) do

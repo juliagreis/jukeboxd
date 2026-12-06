@@ -50,17 +50,7 @@ defmodule Jukeboxd.Reviews do
         returning: true
       )
       |> Multi.run(:activity, fn _repo, %{rating: rating} ->
-        if previous == rating.value do
-          {:ok, nil}
-        else
-          Social.replace(
-            user,
-            :rated,
-            :track,
-            track.id,
-            Map.put(track_activity_meta(track), :rating, rating.value / 2)
-          )
-        end
+        maybe_record_track_rating(user, track, previous, rating)
       end)
       |> Repo.transaction()
       |> case do
@@ -81,7 +71,7 @@ defmodule Jukeboxd.Reviews do
         from(r in Rating, where: r.user_id == ^user.id and r.track_id == ^track.id)
       )
       |> Multi.run(:activity, fn _repo, %{delete: {count, _}} ->
-        if count > 0, do: {:ok, Social.unrecord(user, :rated, :track, track.id)}, else: {:ok, nil}
+        maybe_unrecord_track_rating(user, track.id, count)
       end)
       |> Repo.transaction()
       |> case do
@@ -209,19 +199,7 @@ defmodule Jukeboxd.Reviews do
       )
       |> Multi.run(:stats, fn repo, _changes -> {:ok, refresh_album_stats(repo, album.id)} end)
       |> Multi.run(:activity, fn _repo, %{rating: rating} ->
-        if previous == rating.value do
-          {:ok, nil}
-        else
-          Repo.transaction(fn ->
-            Social.replace(
-              user,
-              :rated,
-              :album,
-              album.id,
-              Map.put(Social.album_meta(album), :rating, rating.value / 2)
-            )
-          end)
-        end
+        maybe_record_album_rating(user, album, previous, rating)
       end)
       |> Repo.transaction()
       |> case do
@@ -245,9 +223,7 @@ defmodule Jukeboxd.Reviews do
       )
       |> Multi.run(:stats, fn repo, _changes -> {:ok, refresh_album_stats(repo, album.id)} end)
       |> Multi.run(:activity, fn _repo, %{delete: {count, _}} ->
-        if count > 0,
-          do: Repo.transaction(fn -> Social.unrecord(user, :rated, :album, album.id) end),
-          else: {:ok, nil}
+        maybe_unrecord_album_rating(user, album.id, count)
       end)
       |> Repo.transaction()
       |> case do
@@ -359,14 +335,7 @@ defmodule Jukeboxd.Reviews do
       Multi.new()
       |> Multi.insert(:review, changeset)
       |> Multi.run(:activity, fn _repo, %{review: review} ->
-        rating = get_user_rating_value(user.id, album.id)
-
-        meta =
-          album
-          |> Social.album_meta()
-          |> Map.merge(%{excerpt: excerpt(review.body), rating: rating && rating / 2})
-
-        Repo.transaction(fn -> Social.record(user, :reviewed, :review, review.id, meta) end)
+        record_review_activity(user, album, review)
       end)
       |> Repo.transaction()
       |> case do
@@ -381,11 +350,7 @@ defmodule Jukeboxd.Reviews do
       Multi.new()
       |> Multi.update(:review, Review.changeset(review, attrs))
       |> Multi.run(:activity, fn _repo, %{review: updated} ->
-        Repo.transaction(fn ->
-          Social.merge_metadata(user, :reviewed, :review, updated.id, %{
-            excerpt: excerpt(updated.body)
-          })
-        end)
+        update_review_activity(user, updated)
       end)
       |> Repo.transaction()
       |> case do
@@ -413,7 +378,7 @@ defmodule Jukeboxd.Reviews do
         )
       )
       |> Multi.run(:activity, fn _repo, _changes ->
-        Repo.transaction(fn -> Social.unrecord(user, :reviewed, :review, review.id) end)
+        unrecord_review_activity(user, review.id)
       end)
       |> Repo.transaction()
       |> case do
@@ -424,6 +389,66 @@ defmodule Jukeboxd.Reviews do
   end
 
   defp excerpt(body), do: String.slice(body || "", 0, 280)
+
+  defp maybe_record_track_rating(_user, _track, previous, %{value: value})
+       when previous == value,
+       do: {:ok, nil}
+
+  defp maybe_record_track_rating(user, track, _previous, rating) do
+    Social.replace(
+      user,
+      :rated,
+      :track,
+      track.id,
+      Map.put(track_activity_meta(track), :rating, rating.value / 2)
+    )
+  end
+
+  defp maybe_unrecord_track_rating(user, track_id, count) when count > 0,
+    do: {:ok, Social.unrecord(user, :rated, :track, track_id)}
+
+  defp maybe_unrecord_track_rating(_user, _track_id, _count), do: {:ok, nil}
+
+  defp maybe_record_album_rating(_user, _album, previous, %{value: value})
+       when previous == value,
+       do: {:ok, nil}
+
+  defp maybe_record_album_rating(user, album, _previous, rating) do
+    Social.replace(
+      user,
+      :rated,
+      :album,
+      album.id,
+      Map.put(Social.album_meta(album), :rating, rating.value / 2)
+    )
+  end
+
+  defp maybe_unrecord_album_rating(user, album_id, count) when count > 0,
+    do: {:ok, Social.unrecord(user, :rated, :album, album_id)}
+
+  defp maybe_unrecord_album_rating(_user, _album_id, _count), do: {:ok, nil}
+
+  defp record_review_activity(user, album, review) do
+    rating = get_user_rating_value(user.id, album.id)
+
+    meta =
+      album
+      |> Social.album_meta()
+      |> Map.merge(%{excerpt: excerpt(review.body), rating: rating && rating / 2})
+
+    Social.record(user, :reviewed, :review, review.id, meta)
+  end
+
+  defp update_review_activity(user, updated) do
+    {:ok,
+     Social.merge_metadata(user, :reviewed, :review, updated.id, %{
+       excerpt: excerpt(updated.body)
+     })}
+  end
+
+  defp unrecord_review_activity(user, review_id) do
+    {:ok, Social.unrecord(user, :reviewed, :review, review_id)}
+  end
 
   defp fetch_review(id) do
     with {:ok, uuid} <- Ecto.UUID.cast(id),

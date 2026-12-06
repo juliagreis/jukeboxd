@@ -1,4 +1,5 @@
 defmodule Jukeboxd.MusicBrainz.Client do
+  @moduledoc false
   @behaviour Jukeboxd.MusicBrainz
   @base_url "https://musicbrainz.org/ws/2"
   @rate_limit_key "musicbrainz:api"

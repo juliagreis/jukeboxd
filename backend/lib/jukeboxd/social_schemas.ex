@@ -1,4 +1,5 @@
 defmodule Jukeboxd.Catalog.Genre do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "genres" do
@@ -8,6 +9,7 @@ defmodule Jukeboxd.Catalog.Genre do
 end
 
 defmodule Jukeboxd.Catalog.AlbumGenre do
+  @moduledoc false
   use Jukeboxd.Schema
   @primary_key false
   schema "album_genres" do
@@ -16,17 +18,8 @@ defmodule Jukeboxd.Catalog.AlbumGenre do
   end
 end
 
-defmodule Jukeboxd.Catalog.AlbumArtist do
-  use Jukeboxd.Schema
-  @primary_key false
-  schema "album_artists" do
-    belongs_to(:album, Jukeboxd.Catalog.Album, primary_key: true)
-    belongs_to(:artist, Jukeboxd.Catalog.Artist, primary_key: true)
-    field(:position, :integer)
-  end
-end
-
 defmodule Jukeboxd.Social.Follow do
+  @moduledoc false
   use Jukeboxd.Schema
   @primary_key false
   schema "follows" do
@@ -37,6 +30,7 @@ defmodule Jukeboxd.Social.Follow do
 end
 
 defmodule Jukeboxd.Reviews.ReviewLike do
+  @moduledoc false
   use Jukeboxd.Schema
   @primary_key false
   schema "review_likes" do
@@ -47,6 +41,7 @@ defmodule Jukeboxd.Reviews.ReviewLike do
 end
 
 defmodule Jukeboxd.Reviews.ReviewComment do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "review_comments" do
@@ -58,6 +53,7 @@ defmodule Jukeboxd.Reviews.ReviewComment do
 end
 
 defmodule Jukeboxd.Lists.List do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "lists" do
@@ -74,6 +70,7 @@ defmodule Jukeboxd.Lists.List do
 end
 
 defmodule Jukeboxd.Lists.ListItem do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "list_items" do
@@ -87,6 +84,7 @@ defmodule Jukeboxd.Lists.ListItem do
 end
 
 defmodule Jukeboxd.Lists.ListLike do
+  @moduledoc false
   use Jukeboxd.Schema
   @primary_key false
   schema "list_likes" do
@@ -97,6 +95,7 @@ defmodule Jukeboxd.Lists.ListLike do
 end
 
 defmodule Jukeboxd.Lists.ListFollow do
+  @moduledoc false
   use Jukeboxd.Schema
   @primary_key false
   schema "list_follows" do
@@ -107,6 +106,7 @@ defmodule Jukeboxd.Lists.ListFollow do
 end
 
 defmodule Jukeboxd.Social.Activity do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "activities" do

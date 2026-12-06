@@ -1,4 +1,5 @@
 defmodule Jukeboxd.Reviews.Review do
+  @moduledoc false
   use Jukeboxd.Schema
 
   schema "reviews" do
