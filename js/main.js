@@ -204,6 +204,18 @@ document.addEventListener('error', (event) => {
   img.src = /avatar/i.test(img.currentSrc || img.src) ? 'images/avatar-placeholder.svg' : 'images/cover-placeholder.svg';
 }, true);
 
+/* ---- ícones (iconmcp, contorno 1.5) ---------------------------------------
+   icon('heart', { filled: true }) preenche o desenho (curtido, favoritado). */
+const ICON_PATHS = {
+  heart: '<path d="M8 13.25 C5.5 11.75 2 9.25 2 5.75 C2 3.9 3.4 2.5 5.15 2.5 C6.45 2.5 7.45 3.25 8 4.35 C8.55 3.25 9.55 2.5 10.85 2.5 C12.6 2.5 14 3.9 14 5.75 C14 9.25 10.5 11.75 8 13.25 Z"/>',
+  music: '<path d="M8.25 11.5 L8.25 3.167 C8.25 2.735 8.694 2.444 9.09 2.618 L12.25 4"/><circle cx="6.25" cy="11.5" r="2"/>',
+  up: '<g transform="rotate(-90 8 8)"><line x1="2.75" y1="8" x2="13.25" y2="8"/><path d="M8.5 3.25 L13.25 8 L8.5 12.75"/></g>',
+  down: '<g transform="rotate(90 8 8)"><line x1="2.75" y1="8" x2="13.25" y2="8"/><path d="M8.5 3.25 L13.25 8 L8.5 12.75"/></g>',
+};
+function icon(name, { filled = false } = {}) {
+  return `<svg class="icon${filled ? ' icon--filled' : ''}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name]}</svg>`;
+}
+
 /* ---- cartão de álbum ------------------------------------------------------ */
 function albumTileHTML(album) {
   // encodeURIComponent não escapa o apóstrofo, que fecharia a string JS do onerror

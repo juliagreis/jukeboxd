@@ -58,7 +58,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     fillPanel('reviews-panel', reviews, 'Nenhuma resenha publicada.', 'resenhas', renderReview, page => Api.userReviews(handle, { page }));
     fillPanel('favorites-panel', favorites, 'Nenhum álbum favoritado.', 'favoritos', albumTileHTML);
-    fillPanel('lists-panel', lists, 'Nenhuma lista criada.', 'listas', l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers"></div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta">${Number(l.itemsCount || 0)} álbuns · ♥ ${Number(l.likesCount || 0)}</div></a>`);
+    fillPanel('lists-panel', lists, 'Nenhuma lista criada.', 'listas', l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers"></div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta">${Number(l.itemsCount || 0)} álbuns · ${icon('heart')}<span class="sr-only">curtidas:</span> ${Number(l.likesCount || 0)}</div></a>`);
 
     /* ---- seguir -------------------------------------------------------- */
     document.getElementById('follow-btn')?.addEventListener('click', async event => {

@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (id !== requestId) return;
       const lists = filter === 'mine' ? data.filter(l => l.userId === me?.id) : data;
       grid.innerHTML = lists.length
-        ? lists.map(l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers"><span class="cover-placeholder" aria-hidden="true">♫</span></div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${Number(l.itemsCount || 0)} álbuns</span><span>♥ ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`).join('')
+        ? lists.map(l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers"><span class="cover-placeholder" aria-hidden="true">${icon('music')}</span></div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${Number(l.itemsCount || 0)} álbuns</span><span>${icon('heart')} ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`).join('')
         : `<p>${filter === 'mine' ? 'Você ainda não tem listas. Use “Nova lista” para criar a primeira.' : 'Nenhuma lista pública encontrada.'}</p>`;
     } catch (error) { if (id === requestId) setError(error); }
     finally { if (id === requestId) grid.removeAttribute('aria-busy'); }

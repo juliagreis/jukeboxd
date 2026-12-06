@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function paintLike() {
       const button = document.getElementById('like-btn');
       button.setAttribute('aria-pressed', String(liked));
-      button.innerHTML = `<span aria-hidden="true">${liked ? '♥' : '♡'}</span> <span id="like-count">${count}</span><span class="sr-only"> ${liked ? 'curtidas (você curtiu; ativar para remover)' : 'curtidas (ativar para curtir)'}</span>`;
+      button.innerHTML = `<span aria-hidden="true">${icon('heart', { filled: liked })}</span> <span id="like-count">${count}</span><span class="sr-only"> ${liked ? 'curtidas (você curtiu; ativar para remover)' : 'curtidas (ativar para curtir)'}</span>`;
     }
     function paintFollow() {
       const button = document.getElementById('follow-list');
@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function renderItems(focusSelector) {
       document.getElementById('items-count').textContent = list.items.length;
       grid.innerHTML = list.items.length
-        ? list.items.map((item, i) => `<div class="list-grid__item"><span class="list-grid__rank" aria-hidden="true">${i + 1}</span>${albumTileHTML(item.album)}${item.note ? `<p class="list-grid__note">${escapeHTML(item.note)}</p>` : ''}${isOwner ? `<div class="list-grid__actions" role="group" aria-label="Ações para ${escapeHTML(item.album.title)}"><button class="btn btn--ghost btn--sm" type="button" data-move="up" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para cima" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn btn--ghost btn--sm" type="button" data-move="down" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para baixo" ${i === list.items.length - 1 ? 'disabled' : ''}>↓</button><button class="btn btn--ghost btn--sm" type="button" data-remove-item="${escapeHTML(item.id)}" aria-label="Remover ${escapeHTML(item.album.title)} da lista">Remover</button></div>` : ''}</div>`).join('')
+        ? list.items.map((item, i) => `<div class="list-grid__item"><span class="list-grid__rank" aria-hidden="true">${i + 1}</span>${albumTileHTML(item.album)}${item.note ? `<p class="list-grid__note">${escapeHTML(item.note)}</p>` : ''}${isOwner ? `<div class="list-grid__actions" role="group" aria-label="Ações para ${escapeHTML(item.album.title)}"><button class="btn btn--ghost btn--sm" type="button" data-move="up" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para cima" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="btn btn--ghost btn--sm" type="button" data-move="down" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para baixo" ${i === list.items.length - 1 ? 'disabled' : ''}>${icon('down')}</button><button class="btn btn--ghost btn--sm" type="button" data-remove-item="${escapeHTML(item.id)}" aria-label="Remover ${escapeHTML(item.album.title)} da lista">Remover</button></div>` : ''}</div>`).join('')
         : `<p>Esta lista ainda não tem álbuns.${isOwner ? ' Abra a página de um álbum e use “Adicionar a uma lista”.' : ''}</p>`;
       // Foca o primeiro seletor habilitado (ex.: o botão do item movido; se ele chegou ao fim, o botão oposto).
       const selectors = [].concat(focusSelector || []);

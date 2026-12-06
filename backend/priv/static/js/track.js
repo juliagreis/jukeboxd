@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const favoriteButton = document.getElementById('favorite-track');
       let favorite = Boolean(track.favorited);
       const paintFavorite = () => {
-        favoriteButton.textContent = favorite ? '♥ Favoritada' : '♡ Favoritar';
+        favoriteButton.innerHTML = `${icon('heart', { filled: favorite })} ${favorite ? 'Favoritada' : 'Favoritar'}`;
         favoriteButton.setAttribute('aria-pressed', String(favorite));
         favoriteButton.classList.toggle('btn--primary', favorite);
         favoriteButton.classList.toggle('btn--ghost', !favorite);
@@ -84,7 +84,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const name = escapeHTML(review.user?.name || 'Usuário');
         const mine = loggedIn && review.userId === me.id;
         return `<article class="review" id="review-${escapeHTML(review.id)}" data-review="${escapeHTML(review.id)}"><div class="review__avatar"><img src="${escapeHTML(review.user?.avatar || '')}" alt=""></div><div><div class="review__head"><strong>${name}</strong>${review.rating ? renderStars(Number(review.rating)) : ''}<time datetime="${escapeHTML(review.date)}">${new Date(review.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(review.body)}</p><div class="review__footer">${loggedIn
-          ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review aria-pressed="${Boolean(review.liked)}" aria-label="Curtir resenha de ${name}: ${Number(review.likesCount || 0)} curtidas"><span aria-hidden="true">${review.liked ? '♥' : '♡'} ${Number(review.likesCount || 0)}</span></button><button class="btn btn--ghost btn--sm" type="button" data-toggle-comments aria-expanded="false" aria-controls="comments-${escapeHTML(review.id)}">Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</button>${mine ? '<button class="btn btn--ghost btn--sm" type="button" data-edit-review>Editar<span class="sr-only"> sua resenha</span></button><button class="btn btn--ghost btn--sm" type="button" data-delete-review>Excluir<span class="sr-only"> sua resenha</span></button>' : ''}`
+          ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review aria-pressed="${Boolean(review.liked)}" aria-label="Curtir resenha de ${name}: ${Number(review.likesCount || 0)} curtidas"><span aria-hidden="true">${icon('heart', { filled: review.liked })} ${Number(review.likesCount || 0)}</span></button><button class="btn btn--ghost btn--sm" type="button" data-toggle-comments aria-expanded="false" aria-controls="comments-${escapeHTML(review.id)}">Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</button>${mine ? '<button class="btn btn--ghost btn--sm" type="button" data-edit-review>Editar<span class="sr-only"> sua resenha</span></button><button class="btn btn--ghost btn--sm" type="button" data-delete-review>Excluir<span class="sr-only"> sua resenha</span></button>' : ''}`
           : `<span>${Number(review.likesCount || 0)} curtidas · ${Number(review.commentsCount || 0)} comentários</span>`}</div><div id="comments-${escapeHTML(review.id)}" data-comments-for="${escapeHTML(review.id)}" hidden></div></div></article>`;
       }).join('') : '<p style="color:var(--text-muted);padding:20px 0">Ainda não há resenhas para esta faixa.</p>';
     }
@@ -105,7 +105,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           review.liked = data.liked; review.likesCount = data.likesCount;
           button.setAttribute('aria-pressed', String(data.liked));
           button.setAttribute('aria-label', `Curtir resenha de ${review.user?.name || 'Usuário'}: ${data.likesCount} curtidas`);
-          button.firstElementChild.textContent = `${data.liked ? '♥' : '♡'} ${data.likesCount}`;
+          button.firstElementChild.innerHTML = `${icon('heart', { filled: data.liked })} ${Number(data.likesCount)}`;
         } catch (error) { showToast(errorMessage(error), 'error'); }
         finally { button.disabled = false; }
       } else if (event.target.closest('[data-toggle-comments]')) {
