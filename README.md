@@ -13,10 +13,31 @@ As telas principais (início, busca, álbum, faixa, artista, perfil, listas, est
 ## Estrutura
 
 - `backend/` — aplicação Phoenix, API, banco, migrações, seeds e arquivos estáticos servidos localmente.
-- `html/`, `css/`, `js/` — **fonte editável** do frontend. As páginas usam caminhos relativos à raiz (`css/main.css`, `js/api.js`), sem `../`.
-- `backend/priv/static/` — cópia servida pelo Phoenix. **Não edite à mão:** depois de alterar `html/`, `css/` ou `js/`, rode no PowerShell, a partir da raiz do projeto:
+- `html/`, `css/`, `js/`, `images/` — **fonte editável** do frontend. As páginas usam caminhos relativos à raiz (`css/main.css`, `js/api.js`), sem `../`.
+- `backend/priv/static/` — cópia servida pelo Phoenix. **Não edite à mão:** depois de alterar `html/`, `css/`, `js/` ou `images/`, rode a partir da raiz do projeto. No Windows (PowerShell):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1          # sincroniza
 powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1 -Check   # só verifica (código de saída 1 se houver diferença)
 ```
+
+No macOS ou Linux:
+
+```sh
+sh scripts/sync-static.sh          # sincroniza
+sh scripts/sync-static.sh --check  # só verifica
+```
+
+A CI (`.github/workflows/ci.yml`) roda a cada push: `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test` com PostgreSQL e a verificação de sincronia de `priv/static`.
+
+## Publicar no Render
+
+O deploy segue o modelo das aulas (GitHub com autodeploy no Render), usando Docker e o blueprint `render.yaml`:
+
+1. Em [render.com](https://render.com), clique em **New > Blueprint** e escolha este repositório e a branch.
+2. O Render cria o PostgreSQL `jukeboxd-db` e o serviço web `jukeboxd` (planos gratuitos). `DATABASE_URL`, `SECRET_KEY_BASE` e `MUSICBRAINZ_CONTACT` já vêm configurados.
+3. A cada deploy o container roda as migrações, carrega os dados de demonstração (só na primeira vez) e sobe o servidor. Cada push na branch gera um deploy novo.
+
+No plano gratuito o serviço dorme após 15 minutos sem acesso e leva cerca de 1 minuto para acordar. O PostgreSQL gratuito do Render expira 30 dias depois de criado. Os avatares ficam no banco (tabela `avatars`) porque o disco do serviço é apagado a cada deploy.
+
+Para testar o release de produção localmente: `cd backend && MIX_ENV=prod mix release`, depois `_build/prod/rel/jukeboxd/bin/migrate` e `_build/prod/rel/jukeboxd/bin/server` com `DATABASE_URL`, `SECRET_KEY_BASE` e `MUSICBRAINZ_CONTACT` definidos.

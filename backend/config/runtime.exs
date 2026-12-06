@@ -70,7 +70,13 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  # O Phoenix exige 64 bytes; o valor gerado pelo Render (generateValue) tem 44.
+  secret_key_base =
+    if byte_size(secret_key_base) < 64,
+      do: Base.encode64(:crypto.hash(:sha512, secret_key_base)),
+      else: secret_key_base
+
+  host = System.get_env("PHX_HOST") || System.get_env("RENDER_EXTERNAL_HOSTNAME") || "example.com"
 
   config :jukeboxd, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 

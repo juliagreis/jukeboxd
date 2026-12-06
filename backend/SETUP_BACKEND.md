@@ -4,14 +4,11 @@ O projeto Phoenix já está completo nesta pasta. É necessário PostgreSQL com 
 
 ```powershell
 cd backend
-mix deps.get
-mix ecto.create
-mix ecto.migrate
-mix run priv/repo/seeds.exs
+mix setup        # deps.get + ecto.create + ecto.migrate + seeds
 mix phx.server
 ```
 
-Abra `http://localhost:4000/index.html`. O front é servido pelo Phoenix na mesma origem, portanto a sessão usa cookie `HttpOnly`/`SameSite=Lax` e não armazena token no navegador. O seed cria, entre outros, `marina.a@jukeboxd.dev` com senha `senha123`.
+Abra `http://localhost:4000`. A busca consulta o MusicBrainz na primeira página de cada termo novo (resultado guardado por 24h), então álbuns que ainda não estão no banco aparecem e são importados; abrir um álbum importado traz as faixas e os gêneros. O front é servido pelo Phoenix na mesma origem, portanto a sessão usa cookie `HttpOnly`/`SameSite=Lax` e não armazena token no navegador. O seed cria, entre outros, `marina.a@jukeboxd.dev` com senha `senha123`.
 
 Se já havia executado seeds antes da troca para PBKDF2, rode `mix run priv/repo/seeds.exs` uma vez para atualizar as senhas das contas de demonstração existentes. Isso não apaga o catálogo nem altera senhas de outras contas.
 

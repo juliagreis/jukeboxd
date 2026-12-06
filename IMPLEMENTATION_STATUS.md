@@ -6,6 +6,27 @@ Legenda: `[x]` implementado · `[~]` em andamento (código pronto, falta configu
 
 Limite desta auditoria: foi feita lendo o código. Não rodei Elixir, PostgreSQL nem navegador com banco real. O frontend foi testado em Chrome headless contra uma API simulada (42 verificações, sem falhas). Todo código Elixir escrito nesta rodada (marcado `[~]` abaixo) **não foi compilado nem testado**: rode `mix format`, `mix compile --warnings-as-errors` e `mix test` antes de confiar nele.
 
+## Rodada de 06/12/2026 (persistência, MusicBrainz e deploy)
+
+Verificado de verdade: `mix test` (31 testes, 0 falhas), `mix compile --warnings-as-errors`, `mix format --check-formatted`, seed em banco vazio, release de produção (`MIX_ENV=prod mix release`) com migração e seed, e um teste de navegador (Chrome, Playwright) contra o release de produção com PostgreSQL real: login, nota, favorito, resenha, recarregar e conferir que tudo persistiu, busca nova no MusicBrainz abrindo o álbum com faixas, lista privada que vira pública na edição, troca de avatar e cadastro. Nenhum erro de console ou de rede.
+
+Bugs corrigidos (todos com teste que falha sem a correção):
+- **Notas não eram salvas** (o "b.o na persistência"): o `avg()` do Postgres volta como `Decimal`, e `avg / 2` lançava `ArithmeticError`, desfazendo a transação inteira da nota. O mesmo quebrava `/api/me/stats` para quem tinha nota e impedia o `mix setup` de terminar a seed. Agora a consulta converte para `float` (`reviews.ex`, `library.ex`).
+- **Busca no MusicBrainz nunca funcionou:** o cliente passava `query:` ao Req, que só aceita `params:`; toda busca sem resultado local dava erro 500. Faixas e gêneros de álbuns importados também não vinham.
+- **Abrir um álbum importado dava erro 500** quando o gênero já existia: com id UUID, `on_conflict: :nothing` devolvia um id inexistente e a ligação álbum–gênero violava a chave estrangeira (`sync.ex`).
+- **Nota pedida duas vezes:** quem dava a nota no topo do álbum e depois escrevia a resenha recebia "Escolha uma nota". As duas notas agora andam juntas.
+- O cache da busca usava `ttl:`, que o Cachex 4 ignora (nunca expirava); agora usa `expire:`.
+
+Melhorias:
+- **Busca:** a primeira página de cada termo consulta o MusicBrainz (no máximo uma vez a cada 24h por termo), com duas consultas (texto livre e discografia oficial do artista). Ao vivo, coletâneas e bootlegs só entram se o título bater com o termo. Ordenação `relevance` implementada (antes caía na ordem alfabética): título ou artista exatos, álbuns antes de EPs e singles, mais avaliados, mais antigos.
+- **Avatar no banco** (tabela `avatars`, servida em `/uploads/avatars/<id>.<ext>`), porque o disco do Render é apagado a cada deploy.
+- **Placeholders locais** (`images/`) no lugar do `picsum.photos` para capa, avatar e artista sem imagem; capa que não carrega troca sozinha pelo placeholder.
+- `/api/auth/me` devolve `user: null` (200) para visitantes, sem erro 401 no console de cada página.
+- Diálogo "Editar lista" ganhou a caixa "Lista pública".
+- **Deploy no Render** (modelo das aulas): `Dockerfile` e release gerados por `mix phx.gen.release --docker`, blueprint `render.yaml` (Postgres + web, autodeploy), migração e seed na subida do container, `SECRET_KEY_BASE` curto do Render aceito.
+- **CI** no GitHub Actions: formatação, compilação sem avisos, testes com Postgres e sincronia de `priv/static`.
+- `_build/` e `deps/` saíram do git (eram cerca de 6.200 arquivos gerados); `.gitignore` atualizado. Removidos `js/data.js` e a dependência `cors_plug`, que não eram usados. `scripts/sync-static.sh` para macOS e Linux.
+
 ## 1. Já implementado
 
 **Fundação e contas**
@@ -40,7 +61,7 @@ Limite desta auditoria: foi feita lendo o código. Não rodei Elixir, PostgreSQL
 ## 2. Prioridade 1 — necessário para considerar o produto funcional e seguro
 
 - [x] **Rodar o backend de verdade.** Em 05/12: `mix test` com 25 testes e 0 falhas, `mix compile --force --warnings-as-errors` sem avisos e `mix format --check-formatted` limpo. `mix credo` aponta 42 sugestões de estilo (ver Prioridade 3), nenhuma é erro de execução.
-- [~] **Fluxo ponta a ponta com banco real:** `mix setup`, `/api/health`, login, busca, avaliar, resenhar, lista, estatísticas, PNG e CSV. Em 05/12: `mix setup` ok, `/api/health` respondeu `{"status":"ok","database":"up"}` e a página inicial abre. Falta percorrer o resto do fluxo no navegador. Entre com marina.a@jukeboxd.dev e a senha senha123 e teste:
+- [x] **Fluxo ponta a ponta com banco real** (06/12: coberto pelo teste de navegador descrito acima; PNG e CSV das estatísticas ainda não foram baixados num navegador). Histórico: `mix setup`, `/api/health`, login, busca, avaliar, resenhar, lista, estatísticas, PNG e CSV. Em 05/12: `mix setup` ok, `/api/health` respondeu `{"status":"ok","database":"up"}` e a página inicial abre. Falta percorrer o resto do fluxo no navegador. Entre com marina.a@jukeboxd.dev e a senha senha123 e teste:
 
 login e o menu de perfil no topo;
 busca de um álbum;
@@ -50,7 +71,7 @@ enviar um avatar PNG e um arquivo grande ou de outro formato (deve dar erro clar
 abrir o perfil, ver as abas e o "Carregar mais" no diário (só aparece com mais de 30 escutas);
 abrir as estatísticas e baixar o CSV e o PNG. Corrigido na rodada: `GET /` não tinha rota (agora redireciona para `/index.html`).
 - [x] **Sincronizar o estático:** `scripts/sync-static.ps1` foi executado em 05/12. Removeu `js/auth (2).js`, `js/data.js` e o espelho `html/` de `priv/static`, e o `-Check` seguinte confirmou que `priv/static` está em sincronia com `html/`, `css/` e `js/`. Resta apagar à mão `js/data.js` da pasta de origem.
-- [~] **Perfil:** endpoints e telas prontos. Falta definir armazenamento persistente do avatar (hoje `priv/static/uploads`, se perde em deploy) e rotina de limpeza.
+- [x] **Perfil:** endpoints e telas prontos. Avatar gravado no banco (tabela `avatars`); o anterior é apagado ao trocar.
 - [~] **Estatísticas:** telas, CSV e PNG prontos. Falta conferir o PNG e o compartilhamento no navegador real com dados reais.
 - [~] **Acessibilidade:** teclado, foco, ARIA e contraste tratados no código. Falta revisão com NVDA ou VoiceOver, zoom e contraste em todas as páginas.
 - [x] **Segurança do front (XSS):** todos os `innerHTML` e templates dos 13 scripts foram auditados. Valores de usuário e da API passam por `escapeHTML`, `encodeURIComponent` ou `Number`. Correções: o fallback de capa em `albumTileHTML` agora escapa o apóstrofo (fechava a string JS do `onerror`); `m.count`, `year` e `position` passam a ser tratados como número ou texto escapado.
@@ -66,19 +87,19 @@ abrir as estatísticas e baixar o CSV e o PNG. Corrigido na rodada: `GET /` não
 - [ ] **LGPD:** exportar e excluir os dados do usuário, e texto de privacidade. Confirmar se entra no escopo.
 - [x] **Senha mínima de 8 caracteres:** backend (`User`, cadastro e troca de senha), `auth.js` e `register.html` (`minlength=8`, mensagem de 8 a 100) alinhados. Os testes existentes já usam `senha123`/`senha1234`. Contas criadas com 6 ou 7 caracteres continuam entrando; a regra vale só para novas senhas. Testes de backend passando em 05/12.
 - [ ] **Avatar em produção:** escolher provedor (bucket), CDN e remoção de arquivos antigos. Reprocessar a imagem não foi feito (hoje só valida tipo por magic bytes e tamanho).
-- [~] **MusicBrainz:** definir o contato real em `MUSICBRAINZ_CONTACT` e confirmar a licença dos dados complementares.
+- [x] **MusicBrainz:** busca e importação funcionando; `MUSICBRAINZ_CONTACT` vem do `render.yaml` (página do repositório). Os dados do MusicBrainz são CC0; as capas vêm do Cover Art Archive.
 - [ ] **Imagem de artista:** o MusicBrainz não fornece. Decidir entre Wikidata, avatar gerado ou ocultar.
 - [x] **Paginação do perfil:** `GET /users/:handle/diary` e `/reviews` agora aceitam `page` e `limit` e devolvem `hasMore`; a aba mostra "Carregar mais" (foco vai ao primeiro item novo, mensagem para leitor de tela). Também corrigi `Pagination`, que lançava erro 500 para `?limit=5abc`, e a mescla de resenhas de álbum e faixa, que parava no 100º item. O front foi testado com API simulada; o backend e `profile_pagination_test.exs` não foram executados. Favoritos e listas do perfil continuam sem paginação. `profile_pagination_test.exs` passou em 05/12.
-- [x] **Lista pública/privada:** `ListController` converte `isPublic` para `is_public` na criação e na edição, e o diálogo "Nova lista" ganhou a caixa "Lista pública" (marcada por padrão, enviada ao servidor; testado com API simulada). Testes de backend escritos, não executados. Falta uma forma de alternar a visibilidade depois, no diálogo de editar lista. Testes de backend passando em 05/12.
-- [~] **Erro genérico:** o `FallbackController` agora devolve 502 só para falha de serviço externo (HTTP, exceção, timeout), 429 para `:rate_limited` e 500 "Ocorreu um erro inesperado" (com log) para o resto. Não compilado.
-- [ ] **Capa padrão externa:** `albumTileHTML` usa `picsum.photos` quando o álbum não tem capa, o que faz o navegador de quem visita pedir imagens a um serviço de terceiros. Trocar por imagem local (ex.: `images/cover-placeholder.svg`).
+- [x] **Lista pública/privada:** `ListController` converte `isPublic` para `is_public` na criação e na edição, e o diálogo "Nova lista" ganhou a caixa "Lista pública" (marcada por padrão, enviada ao servidor; testado com API simulada). Testes de backend escritos, não executados. A visibilidade também pode ser trocada no diálogo de editar lista (06/12). Testes de backend passando em 05/12.
+- [x] **Erro genérico** (compilado e testado em 06/12): o `FallbackController` agora devolve 502 só para falha de serviço externo (HTTP, exceção, timeout), 429 para `:rate_limited` e 500 "Ocorreu um erro inesperado" (com log) para o resto. Não compilado.
+- [x] **Capa padrão externa** (06/12: trocada por `images/cover-placeholder.svg`): `albumTileHTML` usa `picsum.photos` quando o álbum não tem capa, o que faz o navegador de quem visita pedir imagens a um serviço de terceiros. Trocar por imagem local (ex.: `images/cover-placeholder.svg`).
 - [ ] **Métricas extras de estatísticas** (tempo de reprodução, sequências de dias, faixas mais ouvidas): só implementar após decisão de produto sobre o que conta como "escuta".
 
 ## 4. Prioridade 3 — confiança e operação
 
-- [ ] **Testes:** há `accounts_test`, `auth_controller_test`, `profile_stats_test`, `authorization_test`, `action_rate_limit_test` e `profile_pagination_test` (os quatro últimos ainda não executados). Faltam catálogo, média de notas, diário, social, feed, estatísticas e Mox para o cliente do MusicBrainz.
-- [ ] **CI:** `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix credo`, `mix test`. O `mix credo` de 05/12 achou 42 sugestões (25 de legibilidade, como `with` com um só `<-` e módulos sem `@moduledoc`, e 17 de refatoração, como funções aninhadas demais em `reviews.ex` e `lists.ex`). Para a CI passar, é preciso corrigi-las ou ajustar um `.credo.exs`.
-- [ ] **Deploy:** `DATABASE_URL`, `SECRET_KEY_BASE`, `PHX_HOST`, contato MusicBrainz, `mix release`, Dockerfile, migrações no deploy, HTTPS.
+- [~] **Testes** (06/12: 31 testes, incluindo nota e média, importação da busca, sincronização de gêneros e avatar): há `accounts_test`, `auth_controller_test`, `profile_stats_test`, `authorization_test`, `action_rate_limit_test` e `profile_pagination_test` (os quatro últimos ainda não executados). Faltam catálogo, média de notas, diário, social, feed, estatísticas e Mox para o cliente do MusicBrainz.
+- [x] **CI** (06/12, sem `mix credo`, que segue com sugestões de estilo pendentes): `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix credo`, `mix test`. O `mix credo` de 05/12 achou 42 sugestões (25 de legibilidade, como `with` com um só `<-` e módulos sem `@moduledoc`, e 17 de refatoração, como funções aninhadas demais em `reviews.ex` e `lists.ex`). Para a CI passar, é preciso corrigi-las ou ajustar um `.credo.exs`.
+- [x] **Deploy preparado** (06/12: `Dockerfile`, `render.yaml`, release testado localmente; falta criar o blueprint na conta do Render): `DATABASE_URL`, `SECRET_KEY_BASE`, `PHX_HOST`, contato MusicBrainz, `mix release`, Dockerfile, migrações no deploy, HTTPS.
 - [ ] **Backups** do Postgres e pool de conexões dimensionado (`POOL_SIZE`).
 - [ ] **Observabilidade:** logs estruturados e rastreio de erros (Sentry ou similar). O Telemetry básico do Phoenix já existe.
 
@@ -86,7 +107,7 @@ abrir as estatísticas e baixar o CSV e o PNG. Corrigido na rodada: `GET /` não
 
 - `mix phx.new`, dependências de scaffolding e `Pipeline :api` genérico: já feitos.
 - `bcrypt_elixir` e `Bcrypt.no_user_verify`: o projeto usa PBKDF2.
-- `cors_plug`: front e API estão na mesma origem. A dependência está em `mix.exs` mas não é usada; remover se continuar assim.
+- `cors_plug`: front e API estão na mesma origem; a dependência foi removida em 06/12.
 - `waffle` e `ex_aws_s3`: só entram quando o armazenamento de avatar for decidido (Prioridade 2).
 - Exportação anual no servidor (job Oban, `ChromicPDF`, `POST /api/me/stats/export`, `GET /api/me/exports/:id`): substituída por CSV e PNG no navegador. A tabela `stats_exports` e a migração do Oban continuam no banco; o Oban segue em uso pelo job do catálogo, mas `stats_exports` pode ser removida.
 - Tabela `album_artists` (vários artistas por álbum) e espelho próprio do MusicBrainz: sem necessidade hoje.
@@ -101,9 +122,8 @@ abrir as estatísticas e baixar o CSV e o PNG. Corrigido na rodada: `GET /` não
 - Fonte da imagem de artista.
 - Se o app terá e-mail transacional.
 
-## 7. Limpeza manual (não consigo apagar arquivos no seu computador)
-
-- Ao rodar `sync-static.ps1`, saem `priv/static/js/data.js`, `auth (2).js` e `priv/static/html/`.
+## 7. Limpeza manual
+- Feita em 06/12: `js/data.js` removido da fonte; `priv/static` em sincronia.
 
 ## Revisão desta rodada (05/12/2026, tarde)
 
