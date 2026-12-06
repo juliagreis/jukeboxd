@@ -13,6 +13,7 @@ defmodule JukeboxdWeb.Router do
   # A raiz do site: o Plug.Static serve só arquivos pelo nome, então "/" vai para a home.
   scope "/", JukeboxdWeb do
     get("/", PageController, :home)
+    get("/uploads/avatars/:file", AvatarController, :show)
   end
 
   pipeline :authenticated do
@@ -28,6 +29,8 @@ defmodule JukeboxdWeb.Router do
 
     post("/auth/register", AuthController, :register)
     post("/auth/login", AuthController, :login)
+    # visitante recebe `user: null` (200), sem erro 401 no console a cada página
+    get("/auth/me", AuthController, :me)
 
     get("/genres", AlbumController, :genres)
     get("/search", SearchController, :index)
@@ -60,7 +63,6 @@ defmodule JukeboxdWeb.Router do
   scope "/api", JukeboxdWeb do
     pipe_through([:api, :authenticated])
 
-    get("/auth/me", AuthController, :me)
     delete("/auth/logout", AuthController, :logout)
     patch("/me", UserController, :update)
     post("/me/avatar", UserController, :upload_avatar)

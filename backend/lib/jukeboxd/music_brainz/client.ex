@@ -8,7 +8,7 @@ defmodule Jukeboxd.MusicBrainz.Client do
   @impl true
   def search_release_groups(query, opts \\ []) do
     get("/release-group",
-      query: [
+      params: [
         query: query,
         fmt: "json",
         limit: min(Keyword.get(opts, :limit, 20), 100),
@@ -20,23 +20,24 @@ defmodule Jukeboxd.MusicBrainz.Client do
   @impl true
   def search_artists(query, opts \\ []) do
     get("/artist",
-      query: [query: query, fmt: "json", limit: Keyword.get(opts, :limit, 20)]
+      params: [query: query, fmt: "json", limit: Keyword.get(opts, :limit, 20)]
     )
   end
 
   @impl true
   def search_recordings(query, opts \\ []) do
     get("/recording",
-      query: [query: query, fmt: "json", limit: Keyword.get(opts, :limit, 20)]
+      params: [query: query, fmt: "json", limit: Keyword.get(opts, :limit, 20)]
     )
   end
 
   @impl true
   def release_group(mbid),
-    do: get("/release-group/#{mbid}", query: [inc: "artist-credits+genres+releases", fmt: "json"])
+    do:
+      get("/release-group/#{mbid}", params: [inc: "artist-credits+genres+releases", fmt: "json"])
 
   @impl true
-  def release_tracks(mbid), do: get("/release/#{mbid}", query: [inc: "recordings", fmt: "json"])
+  def release_tracks(mbid), do: get("/release/#{mbid}", params: [inc: "recordings", fmt: "json"])
 
   defp get(path, options) do
     request(path, options, @max_request_retries)

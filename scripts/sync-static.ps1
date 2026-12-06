@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Sincroniza o frontend-fonte (html/, css/, js/) com backend/priv/static, que é o que o Phoenix serve.
+  Sincroniza o frontend-fonte (html/, css/, js/, images/) com backend/priv/static, que é o que o Phoenix serve.
 
 .DESCRIPTION
   - html/*.html  -> backend/priv/static/*.html   (o Endpoint serve as páginas da RAIZ de priv/static)
@@ -47,7 +47,7 @@ foreach ($page in $pages) {
 }
 
 # 2) css/ e js/ -> espelho com remoção de arquivos obsoletos
-foreach ($folder in @('css', 'js')) {
+foreach ($folder in @('css', 'js', 'images')) {
     $sourceRoot = Join-Path $root $folder
     $destinationRoot = Join-Path $staticRoot $folder
     $expected = @{}

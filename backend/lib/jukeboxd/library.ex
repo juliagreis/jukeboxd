@@ -260,7 +260,7 @@ defmodule Jukeboxd.Library do
           where:
             r.user_id == ^user_id and r.inserted_at >= ^rating_start and
               r.inserted_at < ^rating_end,
-          select: avg(r.value)
+          select: type(avg(r.value), :float)
         )
       )
 

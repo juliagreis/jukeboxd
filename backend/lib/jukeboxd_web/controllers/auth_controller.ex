@@ -30,9 +30,8 @@ defmodule JukeboxdWeb.AuthController do
   def login(_conn, _params), do: {:error, :invalid_credentials}
 
   @doc "GET /api/auth/me"
-  def me(conn, _params) do
-    json(conn, %{user: Serializers.me(conn.assigns.current_user)})
-  end
+  def me(%{assigns: %{current_user: nil}} = conn, _params), do: json(conn, %{user: nil})
+  def me(conn, _params), do: json(conn, %{user: Serializers.me(conn.assigns.current_user)})
 
   def logout(conn, _params),
     do: conn |> configure_session(drop: true) |> send_resp(:no_content, "")

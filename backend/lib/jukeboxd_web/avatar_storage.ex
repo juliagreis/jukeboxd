@@ -1,23 +1,32 @@
 defmodule JukeboxdWeb.AvatarStorage do
-  @moduledoc false
+  @moduledoc """
+  Guarda avatares na tabela `avatars` (o disco de hospedagens como o Render não persiste).
+  A URL pública continua `/uploads/avatars/<uuid>.<ext>`, servida por `AvatarController`.
+  """
+
+  import Ecto.Query
+  alias Jukeboxd.Repo
 
   @max_bytes 2_000_000
   @upload_prefix "/uploads/avatars/"
+  @content_types %{"jpg" => "image/jpeg", "png" => "image/png", "webp" => "image/webp"}
 
   def store(%Plug.Upload{path: path}) do
     with {:ok, %{size: size}} when size <= @max_bytes <- File.stat(path),
          {:ok, contents} <- File.read(path),
          {:ok, extension} <- image_extension(contents) do
-      directory = Path.join(:code.priv_dir(:jukeboxd), "static/uploads/avatars")
-      filename = Ecto.UUID.generate() <> "." <> extension
-      destination = Path.join(directory, filename)
+      id = Ecto.UUID.generate()
 
-      with :ok <- File.mkdir_p(directory),
-           :ok <- File.write(destination, contents, [:binary, :exclusive]) do
-        {:ok, @upload_prefix <> filename}
-      else
-        {:error, reason} -> {:error, {:storage, reason}}
-      end
+      Repo.insert_all("avatars", [
+        %{
+          id: Ecto.UUID.dump!(id),
+          content_type: @content_types[extension],
+          data: contents,
+          inserted_at: DateTime.utc_now(:second)
+        }
+      ])
+
+      {:ok, @upload_prefix <> id <> "." <> extension}
     else
       {:ok, %{size: _too_large}} -> {:error, :avatar_too_large}
       {:error, :enoent} -> {:error, :invalid_avatar}
@@ -28,17 +37,25 @@ defmodule JukeboxdWeb.AvatarStorage do
 
   def store(_), do: {:error, :invalid_avatar}
 
-  def delete_old(url) when is_binary(url) do
-    if String.starts_with?(url, @upload_prefix) do
-      filename = Path.basename(url)
-      directory = Path.join(:code.priv_dir(:jukeboxd), "static/uploads/avatars")
-      File.rm(Path.join(directory, filename))
+  @doc "Devolve `{content_type, data}` do avatar pelo nome do arquivo, ou `nil`."
+  def fetch(filename) do
+    with {:ok, id} <- id_from(filename) do
+      Repo.one(from(a in "avatars", where: a.id == ^id, select: {a.content_type, a.data}))
+    else
+      _ -> nil
     end
+  end
+
+  def delete_old(@upload_prefix <> filename) do
+    with {:ok, id} <- id_from(filename),
+         do: Repo.delete_all(from(a in "avatars", where: a.id == ^id))
 
     :ok
   end
 
   def delete_old(_), do: :ok
+
+  defp id_from(filename), do: filename |> Path.rootname() |> Ecto.UUID.dump()
 
   defp image_extension(<<0xFF, 0xD8, 0xFF, _::binary>>), do: {:ok, "jpg"}
   defp image_extension(<<137, 80, 78, 71, 13, 10, 26, 10, _::binary>>), do: {:ok, "png"}

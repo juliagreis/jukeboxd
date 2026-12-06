@@ -262,7 +262,7 @@ defmodule Jukeboxd.Reviews do
       repo.one(
         from(r in Rating,
           where: r.album_id == ^album_id,
-          select: {avg(r.value), count(r.id)}
+          select: {type(avg(r.value), :float), count(r.id)}
         )
       )
 

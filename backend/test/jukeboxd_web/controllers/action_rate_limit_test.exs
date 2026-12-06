@@ -58,7 +58,11 @@ defmodule JukeboxdWeb.ActionRateLimitTest do
 
     statuses =
       for _ <- 1..3 do
-        conn |> recycle() |> Map.put(:remote_ip, {10, 9, 8, 7}) |> get("/api/search", %{"q" => "a"}) |> Map.fetch!(:status)
+        conn
+        |> recycle()
+        |> Map.put(:remote_ip, {10, 9, 8, 7})
+        |> get("/api/search", %{"q" => "a"})
+        |> Map.fetch!(:status)
       end
 
     assert Enum.take(statuses, 2) |> Enum.all?(&(&1 != 429))

@@ -70,14 +70,14 @@ defmodule Jukeboxd.Catalog.Sync do
     |> Enum.map(&String.capitalize/1)
     |> Enum.uniq()
     |> Enum.each(fn name ->
+      # Com id UUID, `on_conflict: :nothing` devolveria um id gerado no cliente que não existe no
+      # banco; o upsert com `set` devolve a linha real quando o gênero já existe.
       genre =
         Repo.insert!(%Genre{name: name},
-          on_conflict: :nothing,
+          on_conflict: [set: [name: name]],
           conflict_target: :name,
           returning: true
         )
-
-      genre = (genre.id && genre) || Repo.get_by!(Genre, name: name)
 
       Repo.insert!(%AlbumGenre{album_id: album_id, genre_id: genre.id},
         on_conflict: :nothing,

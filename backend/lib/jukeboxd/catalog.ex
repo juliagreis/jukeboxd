@@ -145,7 +145,7 @@ defmodule Jukeboxd.Catalog do
     |> filter_q(params["q"])
     |> filter_genre(params["genre"])
     |> filter_artist(params["artist_id"])
-    |> sort(params["sort"])
+    |> sort(params["sort"], params["q"])
     |> limit(^limit)
     |> offset(^offset)
     |> Repo.all()
@@ -249,31 +249,27 @@ defmodule Jukeboxd.Catalog do
     |> Repo.all()
   end
 
-  @doc "Busca primeiro no banco; se vazio, agenda/importa o primeiro resultado MusicBrainz."
+  @doc """
+  Busca no banco. Na primeira página de cada termo, importa antes os resultados do MusicBrainz
+  (no máximo uma vez a cada 24h por termo), para o catálogo crescer com o que as pessoas buscam.
+  Se o MusicBrainz falhar, responde só com o que já está no banco.
+  """
   def search(params) do
-    query = params["q"] || ""
-    albums = list_albums(params)
-    artists = list_artists(%{"q" => query, "limit" => params["limit"] || "20"})
+    query = String.trim(params["q"] || "")
 
-    page_one_albums =
-      if params["page"] in [nil, "1", 1],
-        do: albums,
-        else: list_albums(Map.put(params, "page", "1"))
-
-    if albums == [] and page_one_albums == [] and query != "" do
-      cache_key = {:music_brainz_search, String.downcase(query)}
-
-      Cachex.fetch!(:jukeboxd_cache, cache_key, fn _ ->
+    if query != "" and params["page"] in [nil, "", "1", 1] do
+      Cachex.fetch(:jukeboxd_cache, {:music_brainz_search, String.downcase(query)}, fn _ ->
         case remote_search(query, 100) do
-          {:ok, found} -> {:commit, found, ttl: :timer.minutes(10)}
-          :error -> {:ignore, []}
+          {:ok, found} -> {:commit, length(found), expire: :timer.hours(24)}
+          :error -> {:ignore, 0}
         end
       end)
-
-      %{albums: list_albums(params), artists: artists}
-    else
-      %{albums: albums, artists: artists}
     end
+
+    %{
+      albums: list_albums(params),
+      artists: list_artists(%{"q" => query, "limit" => params["limit"] || "20"})
+    }
   end
 
   def sync_release_group(mbid), do: Sync.sync_release_group(mbid)
@@ -289,20 +285,39 @@ defmodule Jukeboxd.Catalog do
 
   def ensure_synced(%Album{} = album), do: {:ok, album}
 
+  # Duas consultas: o texto livre acha títulos; a por artista traz a discografia oficial,
+  # que a busca livre esconde atrás de covers e tributos com o nome do artista no título.
   defp remote_search(query, limit) do
-    case Jukeboxd.MusicBrainz.client().search_release_groups(query, limit: limit) do
-      {:ok, %{"release-groups" => groups}} ->
-        {:ok,
-         groups
-         |> Enum.map(&Sync.upsert_search_hit/1)
-         |> Enum.flat_map(fn
-           {:ok, album} -> [album]
-           _ -> []
-         end)}
+    term = String.replace(query, ["\"", "\\"], "")
 
-      _ ->
-        :error
+    results =
+      Enum.map(
+        [
+          query,
+          ~s{artist:"#{term}" AND status:official AND (primarytype:album OR primarytype:ep)}
+        ],
+        &Jukeboxd.MusicBrainz.client().search_release_groups(&1, limit: limit)
+      )
+
+    if Enum.any?(results, &match?({:ok, %{"release-groups" => _}}, &1)) do
+      {:ok,
+       for({:ok, %{"release-groups" => groups}} <- results, group <- groups, do: group)
+       |> Enum.uniq_by(& &1["id"])
+       |> Enum.filter(&relevant_hit?(&1, query))
+       |> Enum.map(&Sync.upsert_search_hit/1)
+       |> Enum.flat_map(fn
+         {:ok, album} -> [album]
+         _ -> []
+       end)}
+    else
+      :error
     end
+  end
+
+  # Ao vivo, coletâneas, bootlegs etc. (tipo secundário) só entram se o título bater com a busca.
+  defp relevant_hit?(group, query) do
+    (group["secondary-types"] || []) == [] or
+      String.contains?(String.downcase(group["title"] || ""), String.downcase(query))
   end
 
   ## Queries internas
@@ -348,6 +363,22 @@ defmodule Jukeboxd.Catalog do
   end
 
   defp filter_artist_name(query, _), do: query
+
+  # Relevância: título ou artista exatos primeiro, depois os mais avaliados e os mais antigos (discografia em ordem).
+  defp sort(query, "relevance", q) when is_binary(q) and q != "" do
+    q = String.trim(q)
+
+    order_by(query, [album: a, artist: ar],
+      desc: fragment("lower(?) = lower(?)", a.title, ^q),
+      desc: fragment("lower(?) = lower(?)", ar.name, ^q),
+      asc: fragment("CASE ? WHEN 'Album' THEN 0 WHEN 'EP' THEN 1 ELSE 2 END", a.primary_type),
+      desc: a.ratings_count,
+      asc_nulls_last: a.release_year,
+      asc: a.title
+    )
+  end
+
+  defp sort(query, sort, _q), do: sort(query, sort)
 
   defp sort(query, "rating"),
     do: order_by(query, [album: a], desc: a.rating_avg, desc: a.ratings_count)

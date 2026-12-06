@@ -13,7 +13,7 @@ defmodule JukeboxdWeb.Serializers do
       id: u.id,
       name: u.name,
       handle: "@" <> u.handle,
-      avatar: u.avatar_url || "https://picsum.photos/seed/#{u.handle}/200/200",
+      avatar: u.avatar_url || "/images/avatar-placeholder.svg",
       bio: u.bio,
       joined: u.inserted_at.year
     }
@@ -31,7 +31,7 @@ defmodule JukeboxdWeb.Serializers do
         artist: a.artist.name,
         artistId: a.artist_id,
         year: a.release_year,
-        cover: a.cover_url || "https://picsum.photos/seed/album-#{a.id}/500/500",
+        cover: a.cover_url || "/images/cover-placeholder.svg",
         rating: a.rating_avg,
         ratingsCount: a.ratings_count,
         genre: a.genre
@@ -44,7 +44,7 @@ defmodule JukeboxdWeb.Serializers do
     %{
       id: ar.id,
       name: ar.name,
-      image: ar.image_url || "https://picsum.photos/seed/artist-#{ar.id}/300/300"
+      image: ar.image_url || "/images/artist-placeholder.svg"
     }
   end
 

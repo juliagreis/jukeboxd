@@ -29,7 +29,7 @@ defmodule JukeboxdWeb.Endpoint do
     gzip: not code_reloading?,
     only:
       ~w(index.html login.html register.html album.html artist.html track.html lists.html list-detail.html profile.html search.html stats.html favicon.ico robots.txt),
-    only_matching: ~w(css js images fonts uploads),
+    only_matching: ~w(css js images fonts),
     raise_on_missing_only: code_reloading?
   )
 

@@ -60,12 +60,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           fields: [
             { name: 'title', label: 'Nome da lista', value: list.title, required: true, min: 2, max: 160, requiredMessage: 'Dê um nome à lista.' },
             { name: 'description', label: 'Descrição', type: 'textarea', value: list.description || '', max: 1000, rows: 3 },
+            { name: 'isPublic', label: 'Lista pública (visível para todas as pessoas)', type: 'checkbox', value: list.isPublic !== false },
           ],
-          onSubmit: values => Api.updateList(list.id, { title: values.title, description: values.description }),
+          onSubmit: values => Api.updateList(list.id, { title: values.title, description: values.description, isPublic: values.isPublic !== false }),
         });
         if (!result) return;
         list.title = result.data?.title ?? list.title;
         list.description = result.data?.description ?? list.description;
+        list.isPublic = result.data?.isPublic ?? list.isPublic;
         document.getElementById('page-title').textContent = `${list.title} — Jukeboxd`;
         document.title = `${list.title} — Jukeboxd`;
         renderHead();

@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // A sessão (cookie HttpOnly) é a fonte de verdade; as telas esperam esta promessa.
   if (window.Api) {
     window.JukeboxdSessionReady = Api.me().then(({ user }) => {
+      if (!user) throw new Error('visitante');
       Session.save(user);
       document.querySelectorAll('[data-current-user-name]').forEach(el => { el.textContent = user.name; });
       document.querySelectorAll('[data-current-user-initial]').forEach(el => { el.textContent = user.name.charAt(0); });
@@ -41,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelectorAll('[data-auth-user]').forEach(el => { el.hidden = false; });
       return user;
     }).catch(() => {
+      Session.clear();
       document.querySelectorAll('[data-auth-user]').forEach(el => { el.hidden = true; });
       document.querySelectorAll('[data-auth-visitor]').forEach(el => { el.hidden = false; });
       return null;
@@ -194,11 +196,19 @@ function buildRatingInput(container, initial = 0, onChange = () => {}, label = '
   };
 }
 
+/* Capa que não carrega (o Cover Art Archive não tem capa para todo álbum) vira o placeholder local. */
+document.addEventListener('error', (event) => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || img.dataset.fallback) return;
+  img.dataset.fallback = '1';
+  img.src = /avatar/i.test(img.currentSrc || img.src) ? 'images/avatar-placeholder.svg' : 'images/cover-placeholder.svg';
+}, true);
+
 /* ---- cartão de álbum ------------------------------------------------------ */
 function albumTileHTML(album) {
   // encodeURIComponent não escapa o apóstrofo, que fecharia a string JS do onerror
   const safeId = encodeURIComponent(String(album.id)).replace(/'/g, '%27');
-  const fallback = `https://picsum.photos/seed/album-${safeId}/500/500`;
+  const fallback = 'images/cover-placeholder.svg';
   return `
   <a class="album-tile" href="album.html?id=${safeId}">
     <div class="cover"><img src="${escapeHTML(encodeURI(album.cover || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" loading="lazy" onerror="this.onerror=null;this.src='${fallback}'"></div>

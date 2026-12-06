@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const [{ data: album }, { data: tracks }, { data: initialReviews }, { data: related }] = await Promise.all([Api.album(id), Api.albumTracks(id), Api.reviews(id), Api.albumRelated(id)]);
     const loggedIn = Session.isLoggedIn;
     const me = Session.user;
+    let headerRating = null;
+    let onHeaderRated = () => {}; // a nota do topo também preenche a nota da resenha
     let reviews = initialReviews;
     document.getElementById('page-title').textContent = `${album.title} — Jukeboxd`;
     document.title = `${album.title} — Jukeboxd`;
@@ -23,14 +25,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (loggedIn) {
-      const headerRating = buildRatingInput(document.getElementById('header-rating-input'), Number(album.userRating || 0) / 2, async value => {
-        try { await Api.rateAlbum(album.id, value); showToast(`Avaliação salva: ${String(value).replace('.', ',')} de 5.`); refreshStats(); }
+      headerRating = buildRatingInput(document.getElementById('header-rating-input'), Number(album.userRating || 0) / 2, async value => {
+        try { await Api.rateAlbum(album.id, value); onHeaderRated(value); showToast(`Avaliação salva: ${String(value).replace('.', ',')} de 5.`); refreshStats(); }
         catch (error) { showToast(errorMessage(error, 'Não foi possível salvar a nota.'), 'error'); }
       }, 'Sua nota para este álbum');
       document.getElementById('clear-rating').addEventListener('click', async event => {
         const button = event.currentTarget;
         button.disabled = true;
-        try { await Api.removeRating(album.id); headerRating.setValue(0); showToast('Nota removida.'); refreshStats(); }
+        try { await Api.removeRating(album.id); headerRating.setValue(0); onHeaderRated(0); showToast('Nota removida.'); refreshStats(); }
         catch (error) { showToast(errorMessage(error), 'error'); }
         finally { button.disabled = false; }
       });
@@ -158,7 +160,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       let pendingRating = Number(album.userRating || 0) / 2;
       const ratingHost = document.getElementById('review-rating-input');
-      buildRatingInput(ratingHost, pendingRating, value => { pendingRating = value; setFieldError(ratingHost, ''); }, 'Nota da resenha');
+      const reviewRating = buildRatingInput(ratingHost, pendingRating, value => { pendingRating = value; setFieldError(ratingHost, ''); }, 'Nota da resenha');
+      onHeaderRated = value => { pendingRating = value; reviewRating.setValue(value); };
       form.noValidate = true;
       form.addEventListener('submit', async event => {
         event.preventDefault();
@@ -171,6 +174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         setBusy(submitButton, true, 'Publicando…');
         try {
           await Api.rateAlbum(album.id, pendingRating);
+          headerRating?.setValue(pendingRating);
           await Api.createReview(album.id, bodyInput.value.trim());
           bodyInput.value = '';
           await reloadReviews();
