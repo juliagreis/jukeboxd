@@ -1,10 +1,33 @@
 # Jukeboxd — estado de implementação
 
-Auditoria de 05/12/2026 contra `Jukeboxd__Guia_de_implementao_do_backend.md`, o `router.ex`, as migrações, `mix.exs`, `runtime.exs` e os scripts em `js/`.
+Atualizado em 06/12/2026, na branch `rafael`, que parte da branch `julia` (último trabalho da Júlia e da Katrine) e ainda não foi mesclada na `main`.
 
 Legenda: `[x]` implementado · `[~]` em andamento (código pronto, falta configuração, verificação ou decisão) · `[ ]` a fazer.
 
-Limite desta auditoria: foi feita lendo o código. Não rodei Elixir, PostgreSQL nem navegador com banco real. O frontend foi testado em Chrome headless contra uma API simulada (42 verificações, sem falhas). Todo código Elixir escrito nesta rodada (marcado `[~]` abaixo) **não foi compilado nem testado**: rode `mix format`, `mix compile --warnings-as-errors` e `mix test` antes de confiar nele.
+## Resumo
+
+O site funciona de ponta a ponta com banco real: login, cadastro, busca (inclusive álbuns novos vindos do MusicBrainz), nota, resenha, favorito, diário, listas, perfil com avatar, feed e estatísticas. Tudo continua salvo depois de recarregar a página. O problema de persistência era das notas e está corrigido (detalhes abaixo). O deploy no Render está pronto para ser criado.
+
+## Como testar a branch `rafael`
+
+```sh
+git fetch origin
+git checkout rafael
+cd backend
+mix deps.get      # obrigatório: _build/ e deps/ saíram do git e serão apagados na troca de branch
+mix ecto.migrate  # cria a tabela de avatares
+mix run priv/repo/seeds.exs
+mix phx.server
+```
+
+Abra `http://localhost:4000` e entre com `marina.a@jukeboxd.dev` / `senha123`. Para recomeçar o banco do zero: `mix ecto.reset`.
+
+## O que falta
+
+1. Revisar a branch `rafael` e mesclar na `main` (pelo pull request).
+2. Criar o Blueprint no Render com a conta de alguém do grupo (passo a passo no `README.md`).
+3. Conferir no navegador o download do PNG e do CSV das estatísticas.
+4. Decidir se entram no escopo: recuperação de senha e confirmação de e-mail (precisam de um provedor de e-mail), moderação, exportação e exclusão de dados (LGPD), imagem de artista e métricas extras de estatística. A sugestão é deixar fora e citar como trabalho futuro.
 
 ## Rodada de 06/12/2026 (persistência, MusicBrainz e deploy)
 
