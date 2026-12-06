@@ -48,6 +48,13 @@ if config_env() == :prod do
       For example: ecto://USER:PASS@HOST/DATABASE
       """
 
+  # DATABASE_NAME troca o banco da URL (permite usar um banco próprio num servidor compartilhado).
+  database_url =
+    case System.get_env("DATABASE_NAME") do
+      name when name in [nil, ""] -> database_url
+      name -> database_url |> URI.parse() |> Map.put(:path, "/" <> name) |> URI.to_string()
+    end
+
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
   config :jukeboxd, Jukeboxd.Repo,
