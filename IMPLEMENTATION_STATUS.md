@@ -6,7 +6,7 @@ Legenda: `[x]` implementado · `[~]` em andamento (código pronto, falta configu
 
 ## Resumo
 
-O site funciona de ponta a ponta com banco real: login, cadastro, busca (inclusive álbuns novos vindos do MusicBrainz), nota, resenha, favorito, diário, listas, perfil com avatar, feed e estatísticas. Tudo continua salvo depois de recarregar a página. O problema de persistência era das notas e está corrigido (detalhes abaixo). O deploy no Render está pronto para ser criado.
+O site funciona de ponta a ponta com banco real: login, cadastro, busca (inclusive álbuns novos vindos do MusicBrainz), nota, resenha, favorito, diário, listas, perfil com avatar, feed e estatísticas. Tudo continua salvo depois de recarregar a página. O problema de persistência era das notas e está corrigido (detalhes abaixo). O site está publicado no Render: https://jukeboxd-zumb.onrender.com (mesmo teste de navegador passou lá).
 
 ## Como testar a branch `rafael`
 
@@ -25,7 +25,7 @@ Abra `http://localhost:4000` e entre com `marina.a@jukeboxd.dev` / `senha123`. P
 ## O que falta
 
 1. Revisar a branch `rafael` e mesclar na `main` (pelo pull request).
-2. Criar o Blueprint no Render com a conta de alguém do grupo (passo a passo no `README.md`).
+2. O banco no Render fica num servidor Postgres gratuito da conta do Rafael, que expira por volta de 20/12/2026. Se o site precisar ficar no ar depois disso, é preciso recriar o banco (ou pagar o plano).
 3. Conferir no navegador o download do PNG e do CSV das estatísticas.
 4. Decidir se entram no escopo: recuperação de senha e confirmação de e-mail (precisam de um provedor de e-mail), moderação, exportação e exclusão de dados (LGPD), imagem de artista e métricas extras de estatística. A sugestão é deixar fora e citar como trabalho futuro.
 
@@ -122,7 +122,7 @@ abrir as estatísticas e baixar o CSV e o PNG. Corrigido na rodada: `GET /` não
 
 - [~] **Testes** (06/12: 31 testes, incluindo nota e média, importação da busca, sincronização de gêneros e avatar): há `accounts_test`, `auth_controller_test`, `profile_stats_test`, `authorization_test`, `action_rate_limit_test` e `profile_pagination_test` (os quatro últimos ainda não executados). Faltam catálogo, média de notas, diário, social, feed, estatísticas e Mox para o cliente do MusicBrainz.
 - [x] **CI** (06/12, sem `mix credo`, que segue com sugestões de estilo pendentes): `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix credo`, `mix test`. O `mix credo` de 05/12 achou 42 sugestões (25 de legibilidade, como `with` com um só `<-` e módulos sem `@moduledoc`, e 17 de refatoração, como funções aninhadas demais em `reviews.ex` e `lists.ex`). Para a CI passar, é preciso corrigi-las ou ajustar um `.credo.exs`.
-- [x] **Deploy preparado** (06/12: `Dockerfile`, `render.yaml`, release testado localmente; falta criar o blueprint na conta do Render): `DATABASE_URL`, `SECRET_KEY_BASE`, `PHX_HOST`, contato MusicBrainz, `mix release`, Dockerfile, migrações no deploy, HTTPS.
+- [x] **Deploy** (06/12: no ar em https://jukeboxd-zumb.onrender.com, com `Dockerfile` e `render.yaml`): `DATABASE_URL`, `SECRET_KEY_BASE`, `PHX_HOST`, contato MusicBrainz, `mix release`, Dockerfile, migrações no deploy, HTTPS.
 - [ ] **Backups** do Postgres e pool de conexões dimensionado (`POOL_SIZE`).
 - [ ] **Observabilidade:** logs estruturados e rastreio de erros (Sentry ou similar). O Telemetry básico do Phoenix já existe.
 
