@@ -111,7 +111,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const blob = await createRecapImage(currentStats, monthNames);
       const fileName = `jukeboxd-retrospecto-${currentStats.year}.png`;
-      if (navigator.canShare && navigator.share && typeof File !== 'undefined') {
+      // compartilhar só em tela de toque (celular); no computador o botão baixa o arquivo
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.share && typeof File !== 'undefined') {
         const file = new File([blob], fileName, { type: 'image/png' });
         if (navigator.canShare({ files: [file] })) {
           await navigator.share({ title: `Meu ano musical de ${currentStats.year}`, files: [file] });

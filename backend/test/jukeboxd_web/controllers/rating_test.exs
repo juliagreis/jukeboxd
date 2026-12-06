@@ -1,7 +1,7 @@
 defmodule JukeboxdWeb.RatingTest do
   use JukeboxdWeb.ConnCase, async: true
 
-  alias Jukeboxd.Catalog.{Album, Artist}
+  alias Jukeboxd.Catalog.{Album, Artist, Track}
   alias Jukeboxd.Repo
 
   @params %{
@@ -29,5 +29,15 @@ defmodule JukeboxdWeb.RatingTest do
 
     assert %{"data" => %{"averageRating" => 4.5}} =
              conn |> recycle() |> get("/api/me/stats") |> json_response(200)
+  end
+
+  # Sem o id, a lista de faixas do álbum não vira link e a página da faixa fica inacessível.
+  test "faixas do álbum vêm com id", %{conn: conn, album: album} do
+    track = Repo.insert!(%Track{album_id: album.id, position: 1, title: "Faixa Um"})
+
+    assert %{"data" => [%{"id" => id, "title" => "Faixa Um"}]} =
+             conn |> recycle() |> get("/api/albums/#{album.id}/tracks") |> json_response(200)
+
+    assert id == track.id
   end
 end

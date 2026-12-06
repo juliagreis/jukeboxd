@@ -26,19 +26,25 @@ Abra `http://localhost:4000` e entre com `marina.a@jukeboxd.dev` / `senha123`. P
 
 1. Revisar a branch `rafael` e mesclar na `main` (pelo pull request).
 2. O banco no Render fica num servidor Postgres gratuito da conta do Rafael, que expira por volta de 20/12/2026. Se o site precisar ficar no ar depois disso, é preciso recriar o banco (ou pagar o plano).
-3. Conferir no navegador o download do PNG e do CSV das estatísticas.
-4. Decidir se entram no escopo: recuperação de senha e confirmação de e-mail (precisam de um provedor de e-mail), moderação, exportação e exclusão de dados (LGPD), imagem de artista e métricas extras de estatística. A sugestão é deixar fora e citar como trabalho futuro.
+3. Decidir se entram no escopo: recuperação de senha e confirmação de e-mail (precisam de um provedor de e-mail), moderação, exportação e exclusão de dados (LGPD), imagem de artista e métricas extras de estatística. A sugestão é deixar fora e citar como trabalho futuro.
 
 ## Rodada de 06/12/2026 (persistência, MusicBrainz e deploy)
 
-Verificado de verdade: `mix test` (31 testes, 0 falhas), `mix compile --warnings-as-errors`, `mix format --check-formatted`, seed em banco vazio, release de produção (`MIX_ENV=prod mix release`) com migração e seed, e um teste de navegador (Chrome, Playwright) contra o release de produção com PostgreSQL real: login, nota, favorito, resenha, recarregar e conferir que tudo persistiu, busca nova no MusicBrainz abrindo o álbum com faixas, lista privada que vira pública na edição, troca de avatar e cadastro. Nenhum erro de console ou de rede.
+Verificado de verdade: `mix test` (32 testes, 0 falhas), `mix compile --warnings-as-errors`, `mix format --check-formatted`, seed em banco vazio, release de produção (`MIX_ENV=prod mix release`) com migração e seed, e um teste de navegador (Chrome, Playwright) contra o release de produção com PostgreSQL real: login, nota, favorito, resenha, recarregar e conferir que tudo persistiu, busca nova no MusicBrainz abrindo o álbum com faixas, lista privada que vira pública na edição, troca de avatar e cadastro. Nenhum erro de console ou de rede.
 
-Bugs corrigidos (todos com teste que falha sem a correção):
+Uma segunda bateria de testes de navegador (22 cenários) cobre o resto do site: senha errada, e-mail repetido, senha curta, álbum inexistente, visitante sem permissão (401), seguir pessoa e ver no feed, curtir e comentar resenha, diário, faixa (nota, favorito, escuta, resenha), artista, lista (adicionar pelo álbum, reordenar, remover, curtir, seguir, privada escondida de visitante), download do CSV e do PNG, editar perfil, abas do perfil, sair e todas as páginas na largura de celular (390px). Passaram as duas baterias, no release de produção e no Render.
+
+Bugs corrigidos:
 - **Notas não eram salvas** (o "b.o na persistência"): o `avg()` do Postgres volta como `Decimal`, e `avg / 2` lançava `ArithmeticError`, desfazendo a transação inteira da nota. O mesmo quebrava `/api/me/stats` para quem tinha nota e impedia o `mix setup` de terminar a seed. Agora a consulta converte para `float` (`reviews.ex`, `library.ex`).
 - **Busca no MusicBrainz nunca funcionou:** o cliente passava `query:` ao Req, que só aceita `params:`; toda busca sem resultado local dava erro 500. Faixas e gêneros de álbuns importados também não vinham.
 - **Abrir um álbum importado dava erro 500** quando o gênero já existia: com id UUID, `on_conflict: :nothing` devolvia um id inexistente e a ligação álbum–gênero violava a chave estrangeira (`sync.ex`).
 - **Nota pedida duas vezes:** quem dava a nota no topo do álbum e depois escrevia a resenha recebia "Escolha uma nota". As duas notas agora andam juntas.
 - O cache da busca usava `ttl:`, que o Cachex 4 ignora (nunca expirava); agora usa `expire:`.
+
+- **Página de faixa inacessível:** as faixas do álbum vinham sem `id`, então não viravam link e ninguém chegava à página da faixa (nota, resenha e favorito de faixa).
+- **Botão "Sair" aparecia para visitante** (e a barra do topo estourava a tela no celular): faltava a regra CSS `[hidden] { display: none }`, e o `display` dos botões vencia o atributo `hidden`.
+- **PNG das estatísticas não baixava no computador:** o botão abria a janela de compartilhamento do sistema. Agora baixa no computador e compartilha só no celular.
+- **Busca estourava a largura no celular:** as abas não quebravam linha.
 
 Melhorias:
 - **Busca:** a primeira página de cada termo consulta o MusicBrainz (no máximo uma vez a cada 24h por termo), com duas consultas (texto livre e discografia oficial do artista). Ao vivo, coletâneas e bootlegs só entram se o título bater com o termo. Ordenação `relevance` implementada (antes caía na ordem alfabética): título ou artista exatos, álbuns antes de EPs e singles, mais avaliados, mais antigos.

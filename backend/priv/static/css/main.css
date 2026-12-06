@@ -4,6 +4,9 @@
    cards, footer). Page-specific layout lives in css/pages.css.
    ========================================================================== */
 
+/* O atributo hidden precisa vencer o display de .btn, .nav__avatar etc. */
+[hidden]{ display:none !important; }
+
 :root{
   /* --- color: ink-navy record-store night, amber jukebox glow --- */
   --bg:            #10131a;

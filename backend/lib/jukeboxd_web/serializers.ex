@@ -50,6 +50,8 @@ defmodule JukeboxdWeb.Serializers do
 
   def track(%Track{} = t),
     do: %{
+      # sem o id o front não monta o link para a página da faixa
+      id: t.id,
       n: t.position,
       title: t.title,
       len: format_length(t.length_ms || (t.length_seconds && t.length_seconds * 1000))
