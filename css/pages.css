@@ -276,6 +276,76 @@
 .tab-panel{ display: none; }
 .tab-panel.is-active{ display: block; }
 
+/* Vitrine de avaliações (estética de capas de LP) */
+.vitrine-bar{
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 14px; margin-bottom: 24px;
+}
+.vitrine-count{ font-size: .88rem; color: var(--text-muted); font-weight: 500; }
+.vitrine-controls{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.vitrine-controls select{
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-m); padding: 7px 12px; font-size: .85rem; cursor: pointer;
+}
+.vitrine-controls select:focus-visible{ outline: 2px solid var(--amber); outline-offset: 2px; }
+
+.lp-grid{
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 30px 26px;
+}
+.lp-card{ display: flex; flex-direction: column; gap: 10px; color: inherit; }
+.lp-stage{
+  position: relative; width: 100%; aspect-ratio: 1/1;
+  padding-right: 12%;
+}
+.lp-disc{
+  position: absolute; top: 5%; right: 6%; width: 88%; aspect-ratio: 1/1; border-radius: 50%;
+  background:
+    radial-gradient(circle at center, var(--bg) 0 8%, var(--amber) 8.5% 24%, #141418 24.5% 27%, transparent 27.5%),
+    repeating-radial-gradient(circle at center, rgba(255,255,255,.06) 0 1px, rgba(0,0,0,.45) 1px 4px),
+    conic-gradient(from 40deg, #1b1b20, #2c2c34 30%, #111115 65%, #282830 90%, #1b1b20);
+  box-shadow: 0 12px 24px -10px rgba(0,0,0,.75);
+  transform: translateX(-10%) rotate(0deg);
+  transition: transform .36s cubic-bezier(.22,1,.36,1);
+  pointer-events: none;
+}
+.lp-sleeve{
+  position: relative; z-index: 1; width: 100%; aspect-ratio: 1/1;
+  border-radius: 5px; overflow: hidden;
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,.1);
+  box-shadow: 0 14px 28px -12px rgba(0,0,0,.78), inset 0 1px 0 rgba(255,255,255,.08);
+  transition: transform .3s cubic-bezier(.22,1,.36,1), box-shadow .3s ease;
+}
+.lp-sleeve img{ width: 100%; height: 100%; object-fit: cover; display: block; }
+.lp-card:hover .lp-disc, .lp-card:focus-visible .lp-disc{
+  transform: translateX(12%) rotate(28deg);
+}
+.lp-card:hover .lp-sleeve, .lp-card:focus-visible .lp-sleeve{
+  transform: translateY(-2px);
+  box-shadow: 0 18px 32px -12px rgba(0,0,0,.88), inset 0 1px 0 rgba(255,255,255,.14);
+}
+.lp-meta{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lp-title{
+  font-family: var(--font-display); font-weight: 700; font-size: .95rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lp-card:hover .lp-title{ color: var(--amber); }
+.lp-artist{
+  font-size: .8rem; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lp-foot{
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 3px;
+}
+.lp-badges{ display: inline-flex; align-items: center; gap: 6px; color: var(--amber); font-size: .8rem; }
+.lp-badge-muted{ color: var(--text-muted); font-size: .72rem; }
+@media (max-width: 560px){
+  .lp-grid{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; }
+}
+
 .diary-row{
   display: grid; grid-template-columns: 70px 44px 1fr auto; gap: 14px; align-items: center;
   padding: 11px 8px; border-bottom: 1px solid var(--border-soft); font-size: .88rem;

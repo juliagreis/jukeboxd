@@ -41,13 +41,17 @@
     <section class="profile-head" id="profile-head"><!-- via JS --></section>
 
     <div class="tabs" role="tablist" aria-label="Seções do perfil">
-      <button class="is-active" data-tab="diary" role="tab" aria-selected="true">Diário</button>
+      <button class="is-active" data-tab="ratings" role="tab" aria-selected="true">Avaliações</button>
+      <button data-tab="diary" role="tab" aria-selected="false">Diário</button>
       <button data-tab="reviews" role="tab" aria-selected="false">Resenhas</button>
       <button data-tab="favorites" role="tab" aria-selected="false">Favoritos</button>
       <button data-tab="lists" role="tab" aria-selected="false">Listas</button>
     </div>
 
-    <div class="tab-panel is-active" data-panel="diary">
+    <div class="tab-panel is-active" data-panel="ratings">
+      <div id="ratings-panel"></div>
+    </div>
+    <div class="tab-panel" data-panel="diary" hidden>
       <div id="diary-panel"></div>
     </div>
     <div class="tab-panel" data-panel="reviews" hidden>

@@ -47,6 +47,7 @@ defmodule JukeboxdWeb.Router do
     get("/users/suggestions", SocialController, :suggestions)
 
     get("/users/:handle", UserController, :show)
+    get("/users/:handle/ratings", UserController, :ratings)
     get("/users/:handle/diary", UserController, :diary)
     get("/users/:handle/reviews", UserController, :reviews)
     get("/users/:handle/favorites", UserController, :favorites)

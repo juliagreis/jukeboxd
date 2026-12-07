@@ -20,9 +20,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   try {
     const { data: user } = await Api.user(handle);
-    const [diary, reviews, favorites, lists, followers, following] = await Promise.all([
-      settle(Api.userDiary(handle)), settle(Api.userReviews(handle)), settle(Api.userFavorites(handle)),
-      settle(Api.userLists(handle)), settle(Api.userFollowers(handle)), settle(Api.userFollowing(handle)),
+    const [ratingsRes, diary, reviews, favorites, lists, followers, following] = await Promise.all([
+      settle(Api.userRatings(handle)), settle(Api.userDiary(handle)), settle(Api.userReviews(handle)),
+      settle(Api.userFavorites(handle)), settle(Api.userLists(handle)), settle(Api.userFollowers(handle)),
+      settle(Api.userFollowing(handle)),
     ]);
     const rows = result => (result.ok ? result.value.data : []);
     const isMe = Boolean(me && me.id === user.id);
@@ -59,6 +60,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     connections.innerHTML = `<details><summary>Seguidores (${rows(followers).length})</summary>${peopleList(followers)}</details><details><summary>Seguindo (${rows(following).length})</summary>${peopleList(following)}</details>`;
     head.insertAdjacentElement('afterend', showcaseEl);
     showcaseEl.insertAdjacentElement('afterend', connections);
+
+    /* ---- vitrine de avaliações (capas de LP com ordenação e filtros) ------- */
+    setupRatingsShowcase(handle, ratingsRes);
 
     const renderDiary = d => {
       const href = d.trackId ? `track.html?id=${encodeURIComponent(d.trackId)}` : `album.html?id=${encodeURIComponent(d.albumId)}`;
@@ -195,5 +199,125 @@ document.addEventListener('DOMContentLoaded', async () => {
     return people.length
       ? `<ul>${people.map(person => `<li><a href="profile.html?handle=${encodeURIComponent(person.handle.replace(/^@/, ''))}">${escapeHTML(person.name)} <span>${escapeHTML(person.handle)}</span></a></li>`).join('')}</ul>`
       : '<p>Ninguém por aqui ainda.</p>';
+  }
+
+  function setupRatingsShowcase(targetHandle, initialResult) {
+    const panel = document.getElementById('ratings-panel');
+    if (!panel) return;
+    if (!initialResult.ok) {
+      panel.innerHTML = `<p class="empty-state" role="alert">${escapeHTML(errorMessage(initialResult.error))}</p>`;
+      return;
+    }
+
+    const state = { sort: 'recent', genre: '', minRating: '', page: 1 };
+    const genres = initialResult.value.genres || [];
+    const genreOptions = ['<option value="">Todos os gêneros</option>']
+      .concat(genres.map(g => `<option value="${escapeHTML(g)}">${escapeHTML(g)}</option>`))
+      .join('');
+
+    panel.innerHTML = `
+      <div class="vitrine-bar">
+        <span class="vitrine-count" id="vitrine-count" role="status"></span>
+        <div class="vitrine-controls">
+          <select id="vitrine-sort" aria-label="Ordenar avaliações">
+            <option value="recent">Mais recentes</option>
+            <option value="rating_desc">Maior nota</option>
+            <option value="rating_asc">Menor nota</option>
+            <option value="title">Ordem alfabética (A–Z)</option>
+            <option value="year">Ano do álbum</option>
+          </select>
+          <select id="vitrine-genre" aria-label="Filtrar por gênero">${genreOptions}</select>
+          <select id="vitrine-min" aria-label="Filtrar por nota mínima">
+            <option value="">Todas as notas</option>
+            <option value="5">5 estrelas</option>
+            <option value="4">4+ estrelas</option>
+            <option value="3">3+ estrelas</option>
+          </select>
+        </div>
+      </div>
+      <div class="lp-grid" id="vitrine-grid"></div>
+      <div id="vitrine-more-wrap" style="margin-top:24px;text-align:center"></div>`;
+
+    const countEl = document.getElementById('vitrine-count');
+    const gridEl = document.getElementById('vitrine-grid');
+    const moreWrap = document.getElementById('vitrine-more-wrap');
+    const sortEl = document.getElementById('vitrine-sort');
+    const genreEl = document.getElementById('vitrine-genre');
+    const minEl = document.getElementById('vitrine-min');
+
+    const renderLP = a => {
+      const cover = a.cover || 'images/cover-placeholder.svg';
+      const favBadge = a.favorited ? `<span title="Favorito">${icon('heart', { filled: true })}</span>` : '';
+      const revBadge = a.reviewed ? '<span class="lp-badge-muted" title="Com resenha">resenha</span>' : '';
+      return `<a class="lp-card" href="album.html?id=${encodeURIComponent(a.id)}">
+        <div class="lp-stage">
+          <div class="lp-disc" aria-hidden="true"></div>
+          <div class="lp-sleeve"><img src="${escapeHTML(cover)}" alt="${escapeHTML('Capa de ' + a.title)}" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></div>
+        </div>
+        <div class="lp-meta">
+          <span class="lp-title">${escapeHTML(a.title)}</span>
+          <span class="lp-artist">${escapeHTML(a.artist)}${a.year ? ` · ${escapeHTML(a.year)}` : ''}</span>
+          <div class="lp-foot">${renderStars(Number(a.userRating || 0))}<span class="lp-badges">${favBadge}${revBadge}</span></div>
+        </div>
+      </a>`;
+    };
+
+    const renderResponse = (payload, append = false) => {
+      const total = Number(payload.total || 0);
+      countEl.textContent = total === 1 ? '1 álbum avaliado' : `${total} álbuns avaliados`;
+      const items = payload.data || [];
+      if (!append) {
+        gridEl.innerHTML = items.length
+          ? items.map(renderLP).join('')
+          : '<p class="empty-state" style="grid-column:1/-1">Nenhuma avaliação encontrada com esses filtros.</p>';
+      } else {
+        gridEl.insertAdjacentHTML('beforeend', items.map(renderLP).join(''));
+      }
+      moreWrap.innerHTML = '';
+      if (payload.hasMore) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn--ghost';
+        btn.textContent = 'Carregar mais';
+        btn.addEventListener('click', async () => {
+          setBusy(btn, true, 'Carregando…');
+          try {
+            state.page += 1;
+            const next = await Api.userRatings(targetHandle, queryParams());
+            renderResponse(next, true);
+          } catch (error) {
+            state.page -= 1;
+            setBusy(btn, false);
+            showToast(errorMessage(error, 'Não foi possível carregar mais.'), 'error');
+          }
+        });
+        moreWrap.appendChild(btn);
+      }
+    };
+
+    const queryParams = () => {
+      const q = { sort: state.sort, page: state.page };
+      if (state.genre) q.genre = state.genre;
+      if (state.minRating) q.minRating = state.minRating;
+      return q;
+    };
+
+    const reload = async () => {
+      state.page = 1;
+      gridEl.innerHTML = '<p class="empty-state" style="grid-column:1/-1" role="status">Carregando avaliações…</p>';
+      moreWrap.innerHTML = '';
+      try {
+        const res = await Api.userRatings(targetHandle, queryParams());
+        renderResponse(res, false);
+      } catch (error) {
+        gridEl.innerHTML = `<p class="empty-state" style="grid-column:1/-1" role="alert">${escapeHTML(errorMessage(error))}</p>`;
+      }
+    };
+
+    sortEl.addEventListener('change', () => { state.sort = sortEl.value; reload(); });
+    genreEl.addEventListener('change', () => { state.genre = genreEl.value; reload(); });
+    minEl.addEventListener('change', () => { state.minRating = minEl.value; reload(); });
+
+    renderResponse(initialResult.value, false);
   }
 });

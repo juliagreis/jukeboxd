@@ -127,6 +127,30 @@ defmodule JukeboxdWeb.UserController do
     end
   end
 
+  @doc "GET /api/users/:handle/ratings?sort=&genre=&minRating=&page=&limit="
+  def ratings(conn, %{"handle" => handle} = params) do
+    with {:ok, user} <- fetch_user(handle) do
+      result = Library.list_user_ratings(user.id, params)
+
+      data =
+        Enum.map(result.items, fn item ->
+          Serializers.album(item.album, %{
+            userRating: item.rating,
+            ratedAt: item.rated_at,
+            favorited: item.favorited,
+            reviewed: item.reviewed
+          })
+        end)
+
+      json(conn, %{
+        data: data,
+        genres: result.genres,
+        total: result.total,
+        hasMore: result.has_more
+      })
+    end
+  end
+
   @doc "GET /api/users/:handle/favorites"
   def favorites(conn, %{"handle" => handle}) do
     with {:ok, user} <- fetch_user(handle) do

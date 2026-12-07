@@ -164,6 +164,7 @@
 
     // perfis (handle sem o @)
     user: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, ''))),
+    userRatings: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/ratings', { query: params }),
     userDiary: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/diary', { query: params }),
     userReviews: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/reviews', { query: params }),
     userFavorites: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/favorites'),

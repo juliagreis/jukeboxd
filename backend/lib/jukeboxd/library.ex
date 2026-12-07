@@ -499,4 +499,124 @@ defmodule Jukeboxd.Library do
       )
     end
   end
+
+  @doc "Vitrine de álbuns avaliados por um usuário com ordenação, filtros e paginação."
+  def list_user_ratings(user_id, params \\ %{}) do
+    {limit, offset} = Jukeboxd.Pagination.limit_offset(params, 24)
+    base = user_ratings_query(user_id, params)
+    total = Repo.aggregate(base, :count)
+
+    rows =
+      base
+      |> order_user_ratings(params["sort"])
+      |> limit(^(limit + 1))
+      |> offset(^offset)
+      |> select([r, a, ar], %{
+        album: %{a | artist: ar},
+        rating: r.value / 2.0,
+        rated_at: r.updated_at
+      })
+      |> Repo.all()
+
+    {page_rows, rest} = Enum.split(rows, limit)
+    album_ids = Enum.map(page_rows, & &1.album.id)
+    favorited_ids = user_favorited_album_ids(user_id, album_ids)
+    reviewed_ids = user_reviewed_album_ids(user_id, album_ids)
+
+    items =
+      Enum.map(page_rows, fn row ->
+        Map.merge(row, %{
+          favorited: MapSet.member?(favorited_ids, row.album.id),
+          reviewed: MapSet.member?(reviewed_ids, row.album.id)
+        })
+      end)
+
+    %{items: items, total: total, has_more: rest != [], genres: user_rated_genres(user_id)}
+  end
+
+  defp user_ratings_query(user_id, params) do
+    from(r in Rating,
+      join: a in Album,
+      on: a.id == r.album_id,
+      join: ar in assoc(a, :artist),
+      where: r.user_id == ^user_id and not is_nil(r.album_id)
+    )
+    |> filter_ratings_genre(params["genre"])
+    |> filter_ratings_min(params["minRating"])
+  end
+
+  defp filter_ratings_genre(query, genre) when is_binary(genre) do
+    trimmed = String.trim(genre)
+
+    if trimmed == "",
+      do: query,
+      else: where(query, [_r, a, _ar], ilike(a.genre, ^trimmed))
+  end
+
+  defp filter_ratings_genre(query, _), do: query
+
+  defp filter_ratings_min(query, min_rating) when is_binary(min_rating) do
+    case Float.parse(String.trim(min_rating)) do
+      {num, ""} when num > 0 ->
+        min_val = round(num * 2)
+        where(query, [r, _a, _ar], r.value >= ^min_val)
+
+      _ ->
+        query
+    end
+  end
+
+  defp filter_ratings_min(query, _), do: query
+
+  defp order_user_ratings(query, "rating_desc"),
+    do: order_by(query, [r, a, _ar], desc: r.value, desc: r.updated_at, asc: a.title)
+
+  defp order_user_ratings(query, "rating_asc"),
+    do: order_by(query, [r, a, _ar], asc: r.value, desc: r.updated_at, asc: a.title)
+
+  defp order_user_ratings(query, "title"),
+    do: order_by(query, [_r, a, _ar], asc: a.title)
+
+  defp order_user_ratings(query, "year"),
+    do: order_by(query, [_r, a, _ar], desc_nulls_last: a.release_year, asc: a.title)
+
+  defp order_user_ratings(query, _),
+    do: order_by(query, [r, a, _ar], desc: r.updated_at, asc: a.title)
+
+  defp user_rated_genres(user_id) do
+    Repo.all(
+      from(r in Rating,
+        join: a in Album,
+        on: a.id == r.album_id,
+        where: r.user_id == ^user_id and not is_nil(r.album_id) and not is_nil(a.genre),
+        distinct: true,
+        order_by: [asc: a.genre],
+        select: a.genre
+      )
+    )
+  end
+
+  defp user_favorited_album_ids(_user_id, []), do: MapSet.new()
+
+  defp user_favorited_album_ids(user_id, album_ids) do
+    Repo.all(
+      from(f in Favorite,
+        where: f.user_id == ^user_id and f.album_id in ^album_ids,
+        select: f.album_id
+      )
+    )
+    |> MapSet.new()
+  end
+
+  defp user_reviewed_album_ids(_user_id, []), do: MapSet.new()
+
+  defp user_reviewed_album_ids(user_id, album_ids) do
+    Repo.all(
+      from(rv in Review,
+        where: rv.user_id == ^user_id and rv.album_id in ^album_ids and is_nil(rv.deleted_at),
+        select: rv.album_id
+      )
+    )
+    |> MapSet.new()
+  end
 end
