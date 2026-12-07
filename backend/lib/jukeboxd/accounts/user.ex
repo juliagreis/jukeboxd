@@ -4,6 +4,9 @@ defmodule Jukeboxd.Accounts.User do
 
   @handle_format ~r/^[a-z0-9_.]{3,20}$/
   @email_format ~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  @showcase_modes ~w(latest_rated top_rated current_album favorite most_listened)
+
+  def showcase_modes, do: @showcase_modes
 
   schema "users" do
     field(:name, :string)
@@ -13,6 +16,7 @@ defmodule Jukeboxd.Accounts.User do
     field(:password_hash, :string, redact: true)
     field(:bio, :string)
     field(:avatar_url, :string)
+    field(:showcase_mode, :string, default: "latest_rated")
 
     timestamps()
   end
@@ -40,13 +44,14 @@ defmodule Jukeboxd.Accounts.User do
   @doc "Changeset de edição de perfil (não altera e-mail nem senha)."
   def profile_changeset(user, attrs) do
     user
-    |> cast(attrs, [:name, :handle, :bio, :avatar_url])
+    |> cast(attrs, [:name, :handle, :bio, :avatar_url, :showcase_mode])
     |> normalize()
     |> validate_required([:name, :handle], message: "não pode ficar em branco")
     |> validate_name()
     |> validate_handle()
     |> validate_length(:bio, max: 300)
     |> validate_length(:avatar_url, max: 500)
+    |> validate_inclusion(:showcase_mode, @showcase_modes, message: "opção de destaque inválida")
     |> unique_constraint(:handle, message: "já está em uso")
   end
 

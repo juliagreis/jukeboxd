@@ -20,26 +20,42 @@ defmodule JukeboxdWeb.UserController do
         })
 
       following = viewer && Jukeboxd.Social.following?(viewer.id, user.id)
+      mode = user.showcase_mode || "latest_rated"
+      {showcase_label, showcase_album} = Library.showcase_album(user.id, mode)
+
+      showcase = %{
+        mode: mode,
+        label: showcase_label,
+        album: showcase_album && Serializers.album(showcase_album)
+      }
 
       json(conn, %{
         data:
-          user |> Serializers.user() |> Map.put(:counts, counts) |> Map.put(:following, following)
+          user
+          |> Serializers.user()
+          |> Map.put(:counts, counts)
+          |> Map.put(:following, following)
+          |> Map.put(:showcase, showcase)
       })
     end
   end
 
-  @doc "PATCH /api/me  {name, handle, bio, avatarUrl}"
+  @doc "PATCH /api/me  {name, handle, bio, avatarUrl, showcaseMode}"
   def update(conn, params) do
     # Só altera o avatar quando o cliente envia `avatarUrl`; sem isso, editar nome/handle/bio
     # gravaria `avatar_url: nil` e apagaria a foto atual.
     attrs =
-      if Map.has_key?(params, "avatarUrl"),
-        do: Map.put_new(params, "avatar_url", params["avatarUrl"]),
-        else: params
+      params
+      |> maybe_rename("avatarUrl", "avatar_url")
+      |> maybe_rename("showcaseMode", "showcase_mode")
 
     with {:ok, user} <- Accounts.update_profile(conn.assigns.current_user, attrs) do
       json(conn, %{data: Serializers.me(user)})
     end
+  end
+
+  defp maybe_rename(params, from, to) do
+    if Map.has_key?(params, from), do: Map.put_new(params, to, params[from]), else: params
   end
 
   @doc "POST /api/me/avatar — multipart/form-data com campo `avatar`."

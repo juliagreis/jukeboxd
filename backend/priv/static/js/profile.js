@@ -39,11 +39,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         : me ? `<button class="btn ${user.following ? 'btn--ghost' : 'btn--primary'}" id="follow-btn" type="button" aria-pressed="${Boolean(user.following)}">${user.following ? 'Seguindo' : 'Seguir'}</button>`
           : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('profile.html?handle=' + user.handle.replace(/^@/, ''))}">Entrar para seguir</a>`}</div>`;
 
+    const showcase = user.showcase || { mode: user.showcaseMode || 'latest_rated', label: 'último avaliado', album: null };
+    const showcaseEl = document.createElement('section');
+    showcaseEl.className = 'profile-showcase';
+    showcaseEl.setAttribute('aria-label', 'Destaque musical do perfil');
+    const scAlbum = showcase.album;
+    const scCover = scAlbum?.cover || 'images/cover-placeholder.svg';
+    const scSleeve = scAlbum
+      ? `<a href="album.html?id=${encodeURIComponent(scAlbum.id)}" title="${escapeHTML(scAlbum.title)}" style="display:block;width:100%;height:100%"><img src="${escapeHTML(scCover)}" alt="${escapeHTML('Capa de ' + scAlbum.title)}" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></a>`
+      : `<img src="images/cover-placeholder.svg" alt="Sem álbum em destaque">`;
+    const scInfo = scAlbum
+      ? `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><div class="profile-showcase__title"><a href="album.html?id=${encodeURIComponent(scAlbum.id)}">${escapeHTML(scAlbum.title)}</a></div><p class="profile-showcase__artist">${escapeHTML(scAlbum.artist)}${scAlbum.year ? ` · ${escapeHTML(scAlbum.year)}` : ''}</p>`
+      : `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><p class="profile-showcase__empty">Nenhum álbum nesta categoria ainda.</p>`;
+    showcaseEl.innerHTML = `<div class="hero__disc profile-showcase__disc"><div class="disc"><div class="disc-label">${escapeHTML(showcase.label)}</div></div><div class="hero__sleeve">${scSleeve}</div></div><div class="profile-showcase__info">${scInfo}</div>`;
+
     const connections = document.createElement('section');
     connections.className = 'profile-connections';
     connections.setAttribute('aria-label', 'Seguidores e seguindo');
     connections.innerHTML = `<details><summary>Seguidores (${rows(followers).length})</summary>${peopleList(followers)}</details><details><summary>Seguindo (${rows(following).length})</summary>${peopleList(following)}</details>`;
-    head.insertAdjacentElement('afterend', connections);
+    head.insertAdjacentElement('afterend', showcaseEl);
+    showcaseEl.insertAdjacentElement('afterend', connections);
 
     const renderDiary = d => {
       const href = d.trackId ? `track.html?id=${encodeURIComponent(d.trackId)}` : `album.html?id=${encodeURIComponent(d.albumId)}`;
@@ -86,8 +101,22 @@ document.addEventListener('DOMContentLoaded', async () => {
           { name: 'name', label: 'Nome', value: user.name, required: true, min: 2, max: 60, autocomplete: 'name', requiredMessage: 'Digite seu nome.' },
           { name: 'handle', label: 'Nome de usuário', value: user.handle.replace(/^@/, ''), required: true, hint: '3 a 20 letras, números, "." ou "_" (sem @).', test: v => /^@?[a-zA-Z0-9_.]{3,20}$/.test(v), message: 'Use de 3 a 20 letras, números, "." ou "_".', requiredMessage: 'Escolha um nome de usuário.' },
           { name: 'bio', label: 'Bio', type: 'textarea', value: user.bio || '', max: 300, hint: 'Até 300 caracteres.' },
+          {
+            name: 'showcaseMode',
+            label: 'Destaque no disco',
+            type: 'select',
+            value: user.showcaseMode || 'latest_rated',
+            hint: 'Define qual álbum aparece no disco do seu perfil e da página inicial.',
+            options: [
+              ['latest_rated', 'Último avaliado'],
+              ['top_rated', 'Melhor avaliado'],
+              ['current_album', 'Álbum do momento'],
+              ['favorite', 'Favorito'],
+              ['most_listened', 'Mais ouvido']
+            ]
+          },
         ],
-        onSubmit: values => Api.updateProfile({ name: values.name, handle: values.handle.replace(/^@/, ''), bio: values.bio }),
+        onSubmit: values => Api.updateProfile({ name: values.name, handle: values.handle.replace(/^@/, ''), bio: values.bio, showcaseMode: values.showcaseMode }),
       });
       if (!saved) return;
       showToast('Perfil atualizado.');

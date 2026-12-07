@@ -31,8 +31,8 @@
   --coral-soft:    rgba(229,96,77,.14);
   --teal:          #4fa392;
 
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-body: 'Work Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 
   --radius-s: 4px;
   --radius-m: 8px;
@@ -59,7 +59,7 @@ a{ color: inherit; text-decoration: none; }
 ul, ol{ list-style: none; margin: 0; padding: 0; }
 button{ font-family: inherit; cursor: pointer; }
 input, textarea, select{ font-family: inherit; }
-h1,h2,h3,h4{ font-family: var(--font-display); font-weight: 600; margin: 0; line-height: 1.15; color: var(--text); }
+h1,h2,h3,h4{ font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.15; color: var(--text); }
 p{ margin: 0; }
 
 :focus-visible{
@@ -114,7 +114,8 @@ p{ margin: 0; }
 .nav__brand{
   display: flex; align-items: center; gap: 10px;
   font-family: var(--font-display);
-  font-style: italic;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   font-weight: 600;
   font-size: 1.35rem;
   color: var(--text);

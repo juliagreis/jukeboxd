@@ -15,6 +15,7 @@ defmodule JukeboxdWeb.Serializers do
       handle: "@" <> u.handle,
       avatar: u.avatar_url || "/images/avatar-placeholder.svg",
       bio: u.bio,
+      showcaseMode: u.showcase_mode || "latest_rated",
       joined: u.inserted_at.year
     }
   end

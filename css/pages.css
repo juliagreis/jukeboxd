@@ -18,8 +18,8 @@
 .hero__eyebrow{ color: var(--amber); font-size: .85rem; margin-bottom: 14px; }
 .hero h1{
   font-size: clamp(2.1rem, 3.6vw, 3.1rem);
-  font-style: italic;
-  font-weight: 500;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   max-width: 15ch;
 }
 .hero p.lede{
@@ -33,27 +33,36 @@
   display: flex; align-items: center; justify-content: center;
 }
 .hero__disc .disc{
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
   width: 78%; aspect-ratio: 1/1; border-radius: 50%;
   background:
     radial-gradient(circle at center, var(--bg) 0 9%, transparent 9.5%),
     repeating-radial-gradient(circle at center, rgba(0,0,0,.35) 0 1px, transparent 1px 6px),
     conic-gradient(from 90deg, #2b210f, #3a2e17 30%, #201808 60%, #3a2e17 90%, #2b210f);
   box-shadow: 0 30px 60px -20px rgba(0,0,0,.7), inset 0 0 0 1px rgba(0,0,0,.5);
-  transition: transform .6s cubic-bezier(.2,.7,.2,1);
+  transform: rotate(0deg);
+  transition: transform .45s cubic-bezier(.22,1,.36,1);
+  will-change: transform;
 }
-.hero__disc:hover .disc{ transform: rotate(50deg); }
+.hero__disc:hover .disc{ transform: rotate(36deg); }
 .hero__disc .disc-label{
-  position: absolute; width: 34%; aspect-ratio: 1/1; border-radius: 50%;
+  width: 42%; aspect-ratio: 1/1; border-radius: 50%;
   background: var(--amber);
   display: flex; align-items: center; justify-content: center;
-  text-align: center; font-family: var(--font-display); font-style: italic;
-  color: #1a1204; font-size: .8rem; padding: 6px; line-height: 1.2;
+  text-align: center; font-family: var(--font-display); font-style: normal; font-weight: 700;
+  color: #1a1204; font-size: .78rem; padding: 8px; line-height: 1.2;
 }
 .hero__sleeve{
   position: absolute; right: -6%; bottom: -6%; width: 46%; aspect-ratio: 1/1;
   border-radius: var(--radius-m); overflow: hidden;
   box-shadow: 0 20px 40px -14px rgba(0,0,0,.7);
   border: 1px solid var(--border);
+  transition: transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s ease;
+}
+.hero__sleeve:hover{
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 24px 46px -14px rgba(0,0,0,.8);
 }
 
 .grid-albums{
@@ -111,12 +120,12 @@
 }
 .auth__quote{
   position: absolute; left: 44px; bottom: 44px; max-width: 30ch;
-  font-family: var(--font-display); font-style: italic; font-size: 1.2rem; color: var(--text);
+  font-family: var(--font-display); font-size: 1.2rem; color: var(--text);
 }
 .auth__form{ display: flex; align-items: center; justify-content: center; padding: 40px; }
 .auth__form-inner{ width: 100%; max-width: 380px; }
 .auth__form-inner .nav__brand{ margin-bottom: 8px; }
-.auth__form-inner h1{ font-size: 1.9rem; font-style: italic; margin-bottom: 6px; }
+.auth__form-inner h1{ font-size: 1.9rem; margin-bottom: 6px; }
 .auth__form-inner > p{ color: var(--text-muted); font-size: .9rem; margin-bottom: 30px; }
 .auth__switch{ margin-top: 22px; font-size: .87rem; color: var(--text-muted); text-align: center; }
 .auth__switch a{ color: var(--amber); font-weight: 600; }
@@ -132,7 +141,7 @@
    SEARCH
    ========================================================================== */
 .search-head{ padding: 34px 0 8px; }
-.search-head h1{ font-size: 2rem; font-style: italic; }
+.search-head h1{ font-size: 2rem; }
 .search-bar{
   display: flex; align-items: center; gap: 10px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m);
@@ -237,6 +246,27 @@
 .profile-connections li + li{ margin-top: 6px; }
 .profile-connections li span{ color: var(--text-faint); margin-left: 6px; }
 
+.profile-showcase{
+  display: flex; align-items: center; gap: 26px;
+  padding: 20px 24px; margin-top: 22px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l);
+}
+.profile-showcase__disc{ width: 132px; flex: none; }
+.profile-showcase__disc .disc-label{ font-size: .64rem; padding: 5px; }
+.profile-showcase__info{ min-width: 0; }
+.profile-showcase__tag{
+  display: inline-block; font-size: .74rem; text-transform: uppercase; letter-spacing: .1em;
+  color: var(--amber); font-weight: 600; margin-bottom: 6px;
+}
+.profile-showcase__title{ font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
+.profile-showcase__title a:hover{ color: var(--amber); }
+.profile-showcase__artist{ color: var(--text-muted); font-size: .9rem; margin-top: 3px; }
+.profile-showcase__empty{ color: var(--text-muted); font-size: .9rem; }
+@media (max-width: 600px){
+  .profile-showcase{ flex-direction: column; align-items: flex-start; gap: 18px; }
+  .profile-showcase__disc{ width: 120px; }
+}
+
 .tabs{ display: flex; gap: 4px; margin: 28px 0 26px; border-bottom: 1px solid var(--border-soft); overflow-x: auto; }
 .tabs button{
   background: none; border: none; color: var(--text-muted); padding: 12px 18px;
@@ -267,7 +297,7 @@
 
 .list-detail-head{ padding: 36px 0 30px; border-bottom: 1px solid var(--border-soft); }
 .list-detail-head__eyebrow{ color: var(--amber); font-size: .82rem; }
-.list-detail-head h1{ font-size: clamp(1.8rem, 3vw, 2.4rem); font-style: italic; margin-top: 8px; }
+.list-detail-head h1{ font-size: clamp(1.8rem, 3vw, 2.4rem); margin-top: 8px; }
 .list-detail-head p{ margin-top: 12px; color: var(--text-muted); max-width: 60ch; }
 .list-detail-head__by{ display: flex; align-items: center; gap: 10px; margin-top: 20px; font-size: .87rem; }
 .list-detail-head__by img{ width: 30px; height: 30px; border-radius: 50%; }
@@ -276,7 +306,7 @@
 .list-grid__item{ display: flex; flex-direction: column; gap: 8px; position: relative; }
 .list-grid__rank{
   position: absolute; top: 6px; left: 6px; background: rgba(16,19,26,.8);
-  color: var(--amber); font-family: var(--font-display); font-style: italic;
+  color: var(--amber); font-family: var(--font-display); font-weight: 700;
   font-size: .85rem; padding: 2px 8px; border-radius: 999px;
 }
 
@@ -284,7 +314,7 @@
    STATS
    ========================================================================== */
 .stats-head{ padding: 36px 0 6px; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
-.stats-head h1{ font-size: 2rem; font-style: italic; }
+.stats-head h1{ font-size: 2rem; }
 .year-switch{ display: flex; gap: 6px; }
 .year-switch button{
   background: var(--surface); border: 1px solid var(--border); color: var(--text-muted);
@@ -306,7 +336,7 @@
 .top-grid{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
 .top-grid__col h3{ font-size: .95rem; margin-bottom: 14px; }
 .rank-row{ display: grid; grid-template-columns: 20px 36px 1fr; gap: 12px; align-items: center; padding: 8px 0; font-size: .85rem; }
-.rank-row .rank{ color: var(--text-faint); font-family: var(--font-display); font-style: italic; }
+.rank-row .rank{ color: var(--text-faint); font-family: var(--font-display); font-weight: 600; }
 .rank-row .cover{ width: 36px; height: 36px; border-radius: var(--radius-s); }
 
 /* ==========================================================================

@@ -405,4 +405,98 @@ defmodule Jukeboxd.Library do
 
     Enum.uniq([Date.utc_today().year | years])
   end
+
+  @showcase_labels %{
+    "latest_rated" => "último avaliado",
+    "top_rated" => "melhor avaliado",
+    "current_album" => "álbum do momento",
+    "favorite" => "favorito",
+    "most_listened" => "mais ouvido"
+  }
+
+  @doc "Retorna `{rotulo, album | nil}` do disco em destaque no perfil conforme o modo escolhido."
+  def showcase_album(user_id, mode) do
+    normalized = if Map.has_key?(@showcase_labels, mode), do: mode, else: "latest_rated"
+    label = Map.fetch!(@showcase_labels, normalized)
+    {label, fetch_showcase_album(user_id, normalized)}
+  end
+
+  defp fetch_showcase_album(user_id, "latest_rated") do
+    Repo.one(
+      from(r in Rating,
+        join: a in Album,
+        on: a.id == r.album_id,
+        join: ar in assoc(a, :artist),
+        where: r.user_id == ^user_id and not is_nil(r.album_id),
+        order_by: [desc: r.updated_at],
+        limit: 1,
+        select: %{a | artist: ar}
+      )
+    )
+  end
+
+  defp fetch_showcase_album(user_id, "top_rated") do
+    Repo.one(
+      from(r in Rating,
+        join: a in Album,
+        on: a.id == r.album_id,
+        join: ar in assoc(a, :artist),
+        where: r.user_id == ^user_id and not is_nil(r.album_id),
+        order_by: [desc: r.value, desc: r.updated_at],
+        limit: 1,
+        select: %{a | artist: ar}
+      )
+    )
+  end
+
+  defp fetch_showcase_album(user_id, "current_album") do
+    Repo.one(
+      from(d in DiaryEntry,
+        join: a in Album,
+        on: a.id == d.album_id,
+        join: ar in assoc(a, :artist),
+        where: d.user_id == ^user_id and not is_nil(d.album_id),
+        order_by: [desc: d.listened_on, desc: d.inserted_at],
+        limit: 1,
+        select: %{a | artist: ar}
+      )
+    )
+  end
+
+  defp fetch_showcase_album(user_id, "favorite") do
+    Repo.one(
+      from(f in Favorite,
+        join: a in Album,
+        on: a.id == f.album_id,
+        join: ar in assoc(a, :artist),
+        where: f.user_id == ^user_id and not is_nil(f.album_id),
+        order_by: [desc: f.inserted_at],
+        limit: 1,
+        select: %{a | artist: ar}
+      )
+    )
+  end
+
+  defp fetch_showcase_album(user_id, "most_listened") do
+    album_id =
+      Repo.one(
+        from(d in DiaryEntry,
+          where: d.user_id == ^user_id and not is_nil(d.album_id),
+          group_by: d.album_id,
+          order_by: [desc: count(d.id), desc: max(d.listened_on)],
+          limit: 1,
+          select: d.album_id
+        )
+      )
+
+    if album_id do
+      Repo.one(
+        from(a in Album,
+          join: ar in assoc(a, :artist),
+          where: a.id == ^album_id,
+          select: %{a | artist: ar}
+        )
+      )
+    end
+  end
 end
