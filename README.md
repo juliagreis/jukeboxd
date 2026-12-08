@@ -38,6 +38,25 @@ powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1 -Check
 
 ## Testes e verificações
 
+### Testes end-to-end (Playwright)
+
+Os testes de navegador exercitam a interface real a partir de `html/`, `css/` e
+`js/`. As respostas da API são simuladas; não é necessário iniciar Phoenix,
+PostgreSQL ou ter dados cadastrados. Requer Node.js (inclui npm).
+
+No PowerShell, a partir da raiz do repositório:
+
+```powershell
+npm install
+npx playwright install chromium
+npm run test:e2e
+```
+
+O Playwright inicia e encerra automaticamente um servidor local usado pelos
+testes. O resultado final indica quantos cenários passaram ou falharam.
+
+### Verificações e testes do back-end
+
 ```sh
 cd backend
 mix format --check-formatted
@@ -46,7 +65,7 @@ mix credo
 mix test
 ```
 
-A CI (`.github/workflows/ci.yml`) roda formatação, compilação sem avisos, testes com PostgreSQL e checagem de sincronia do `priv/static` a cada push.
+A CI (`.github/workflows/ci.yml`) roda as verificações e testes do back-end e os testes Playwright a cada push e pull request.
 
 ## Deploy no Render
 

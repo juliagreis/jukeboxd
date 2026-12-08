@@ -39,3 +39,14 @@ jobs:
       - name: priv/static em sincronia com html/, css/, js/ e images/
         working-directory: .
         run: sh scripts/sync-static.sh --check
+
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

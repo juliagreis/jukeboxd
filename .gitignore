@@ -8,3 +8,6 @@
 /backend/erl_crash.dump
 *.ez
 /backend/tmp/
+/node_modules/
+/test-results/
+/playwright-report/
