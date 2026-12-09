@@ -150,15 +150,24 @@ function buildRatingInput(container, initial = 0, onChange = () => {}, label = '
   status.setAttribute('role', 'status');
 
   const describe = () => (current ? `Nota ${String(current).replace('.', ',')} de 5` : 'Sem nota');
-  function paint() {
+  /* Pinta as estrelas até `shown` (da esquerda para a direita); o hover usa isso como prévia. */
+  function paintStars(shown) {
     buttons.forEach((b, idx) => {
       const value = idx + 1;
-      b.classList.toggle('is-on', current >= value);
-      b.classList.toggle('is-half', current >= value - 0.5 && current < value);
-      b.setAttribute('aria-pressed', String(current >= value));
+      b.classList.toggle('is-on', shown >= value);
+      b.classList.toggle('is-half', shown >= value - 0.5 && shown < value);
     });
+  }
+  function paint() {
+    paintStars(current);
+    buttons.forEach((b, idx) => b.setAttribute('aria-pressed', String(current >= idx + 1)));
     container.dataset.value = String(current);
   }
+  // Valor sob o ponteiro: metade esquerda da estrela = meia nota.
+  const hoverValue = (event, b, i) => {
+    const bounds = b.getBoundingClientRect();
+    return event.clientX < bounds.left + bounds.width / 2 ? i - 0.5 : i;
+  };
   function commit(value, { immediate = true } = {}) {
     current = value;
     paint();
@@ -186,9 +195,11 @@ function buildRatingInput(container, initial = 0, onChange = () => {}, label = '
       event.preventDefault();
       commit(Math.min(5, Math.max(0.5, (current || 0) + step)), { immediate: false });
     });
+    b.addEventListener('mousemove', event => paintStars(hoverValue(event, b, i)));
     container.appendChild(b);
     buttons.push(b);
   }
+  container.addEventListener('mouseleave', paint);
   container.appendChild(status);
   paint();
   return {
