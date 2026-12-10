@@ -2,7 +2,7 @@
 
 const FALLBACK_COVER = 'images/cover-placeholder.svg';
 const timeHTML = iso => iso ? `<time datetime="${escapeHTML(iso)}" title="${escapeHTML(new Date(iso).toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' }))}">${escapeHTML(relativeTime(iso))}</time>` : '';
-const coverHTML = meta => `<a class="cover" href="album.html?id=${encodeURIComponent(meta.albumId || '')}" title="${escapeHTML(meta.title || '')}"><img src="${escapeHTML(encodeURI(meta.cover || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title || 'álbum')}" width="500" height="500" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_COVER}'"></a>`;
+const coverHTML = meta => `<a class="cover" href="album.html?id=${encodeURIComponent(meta.albumId || '')}" title="${escapeHTML(meta.title || '')}"><img src="${escapeHTML(encodeURI(meta.cover || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title || 'álbum')}" width="500" height="500" loading="lazy" decoding="async"></a>`;
 const excerpt = text => { const t = String(text || '').trim(); return t.length > 200 ? t.slice(0, 200).trimEnd() + '…' : t; };
 
 /* notas seguidas da mesma pessoa viram um único item com as capas lado a lado */
@@ -81,7 +81,7 @@ function renderHero(activities, albums) {
   const meta = proof ? proof.metadata : top ? { albumId: top.id, title: top.title, cover: top.cover } : null;
   if (!meta) return;
   const href = `album.html?id=${encodeURIComponent(meta.albumId)}`;
-  sleeveEl.innerHTML = `<a href="${href}" title="${escapeHTML(meta.title)}" class="hero__sleeve-link"><img src="${escapeHTML(encodeURI(thumbCover(meta.cover) || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title)}" width="500" height="500" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_COVER}'"></a>`;
+  sleeveEl.innerHTML = `<a href="${href}" title="${escapeHTML(meta.title)}" class="hero__sleeve-link"><img src="${escapeHTML(encodeURI(thumbCover(meta.cover) || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title)}" width="500" height="500" fetchpriority="high" decoding="async"></a>`;
   captionEl.innerHTML = proof
     ? `<span class="hero__caption-label">Resenha recente</span><a href="${href}"><strong>${escapeHTML(proof.actor?.name || 'Alguém')}</strong> deu ${escapeHTML(plural(Number(meta.rating) || 0, 'estrela'))} para <strong>${escapeHTML(meta.title)}</strong></a><q>${escapeHTML(excerpt(meta.excerpt).slice(0, 110))}</q>`
     : `<span class="hero__caption-label">Mais ouvido esta semana</span><a href="${href}"><strong>${escapeHTML(meta.title)}</strong>${top?.artist ? ` de ${escapeHTML(top.artist)}` : ''}</a>`;

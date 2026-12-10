@@ -627,3 +627,21 @@ test.describe('Cache de GETs (stale-while-revalidate)', () => {
     expect(type).toBe('back_forward');
   });
 });
+
+test('capa quebrada do Cover Art Archive tenta a da Deezer e depois o placeholder', async ({ page }) => {
+  const mbid = '0f0e0d0c-0b0a-0909-0808-070605040302';
+  await page.route('https://coverartarchive.org/**', route => route.abort());
+  await page.route(`**/api/covers/${mbid}`, route => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/index.html');
+  const src = await page.evaluate(async (id) => {
+    const img = document.createElement('img');
+    document.body.appendChild(img);
+    const seen = [];
+    await new Promise(resolve => {
+      new MutationObserver(() => { seen.push(img.getAttribute('src')); if (/placeholder/.test(img.src)) resolve(); }).observe(img, { attributes: true, attributeFilter: ['src'] });
+      img.src = `https://coverartarchive.org/release-group/${id}/front-250`;
+    });
+    return seen;
+  }, mbid);
+  expect(src).toEqual([`https://coverartarchive.org/release-group/${mbid}/front-250`, `/api/covers/${mbid}`, 'images/cover-placeholder.svg']);
+});

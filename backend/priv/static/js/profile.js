@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const scAlbum = showcase.album;
     const scCover = scAlbum?.cover || 'images/cover-placeholder.svg';
     const scSleeve = scAlbum
-      ? `<a href="album.html?id=${encodeURIComponent(scAlbum.id)}" title="${escapeHTML(scAlbum.title)}" style="display:block;width:100%;height:100%"><img src="${escapeHTML(scCover)}" alt="${escapeHTML('Capa de ' + scAlbum.title)}" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></a>`
+      ? `<a href="album.html?id=${encodeURIComponent(scAlbum.id)}" title="${escapeHTML(scAlbum.title)}" style="display:block;width:100%;height:100%"><img src="${escapeHTML(scCover)}" alt="${escapeHTML('Capa de ' + scAlbum.title)}"></a>`
       : `<img src="images/cover-placeholder.svg" alt="Sem álbum em destaque">`;
     const scInfo = scAlbum
       ? `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><div class="profile-showcase__title"><a href="album.html?id=${encodeURIComponent(scAlbum.id)}">${escapeHTML(scAlbum.title)}</a></div><p class="profile-showcase__artist">${artistLink(scAlbum.artist, scAlbum.artistId)}${scAlbum.year ? `, ${escapeHTML(scAlbum.year)}` : ''}</p>`
@@ -251,7 +251,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  function coverLink(a) { return `<a href="album.html?id=${encodeURIComponent(a.id)}" title="${escapeHTML(a.title)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="${escapeHTML('Capa de ' + a.title)}" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></a>`; }
+  function coverLink(a) { return `<a href="album.html?id=${encodeURIComponent(a.id)}" title="${escapeHTML(a.title)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="${escapeHTML('Capa de ' + a.title)}" loading="lazy"></a>`; }
 
   /* Estante: capas dos álbuns avaliados; a nota aparece no hover/focus. */
   async function setupShelf(handle, first) {
@@ -266,7 +266,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     panel.innerHTML = '<div class="vitrine-bar"><span class="vitrine-count"></span><div class="vitrine-controls"><label>Agrupar por: <select id="shelf-group"><option value="rating">Nota</option><option value="year">Ano</option></select></label></div></div><div id="shelf"></div>';
     panel.querySelector('.vitrine-count').textContent = plural(albums.length, 'álbum avaliado', 'álbuns avaliados');
     const stars = v => `${String(v).replace('.', ',')} ${v === 1 ? 'estrela' : 'estrelas'}`;
-    const tile = a => `<a class="shelf-item" href="album.html?id=${encodeURIComponent(a.id)}" aria-label="${escapeHTML(`${a.title}, ${stars(Number(a.userRating))}`)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"><span class="shelf-item__stars" aria-hidden="true">${renderStars(Number(a.userRating))}</span></a>`;
+    const tile = a => `<a class="shelf-item" href="album.html?id=${encodeURIComponent(a.id)}" aria-label="${escapeHTML(`${a.title}, ${stars(Number(a.userRating))}`)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="" loading="lazy"><span class="shelf-item__stars" aria-hidden="true">${renderStars(Number(a.userRating))}</span></a>`;
     const draw = () => {
       const byRating = document.getElementById('shelf-group').value === 'rating';
       const key = a => (byRating ? Number(a.userRating) : Number(a.year) || 0);

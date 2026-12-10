@@ -1,4 +1,5 @@
 Mox.defmock(Jukeboxd.MusicBrainzMock, for: Jukeboxd.MusicBrainz)
 Mox.defmock(Jukeboxd.SpotifyMock, for: Jukeboxd.Spotify)
+Mox.defmock(Jukeboxd.DeezerMock, for: Jukeboxd.Deezer)
 ExUnit.start()
 Ecto.Adapters.SQL.Sandbox.mode(Jukeboxd.Repo, :manual)

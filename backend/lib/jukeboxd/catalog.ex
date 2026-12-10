@@ -329,6 +329,58 @@ defmodule Jukeboxd.Catalog do
 
   def ensure_synced(%Album{} = album), do: {:ok, album}
 
+  @doc """
+  Álbum sem capa (de antes da Deezer, ou que o Cover Art Archive não tem): procura na Deezer e
+  grava. Uma tentativa por álbum por dia; precisa do artista carregado.
+  """
+  def ensure_cover(%Album{cover_url: nil, artist: %Artist{name: artist}} = album) do
+    # fetch só grava (:commit) na primeira tentativa do dia; as seguintes voltam :ok
+    with {:commit, _} <-
+           Cachex.fetch(:jukeboxd_cache, {:cover_try, album.id}, fn _ ->
+             {:commit, true, expire: :timer.hours(24)}
+           end),
+         url when is_binary(url) <- Jukeboxd.Deezer.cover_url(album.title, artist) do
+      Repo.update_all(from(a in Album, where: a.id == ^album.id and is_nil(a.cover_url)),
+        set: [cover_url: url]
+      )
+
+      %{album | cover_url: url}
+    else
+      _ -> album
+    end
+  end
+
+  def ensure_cover(album), do: album
+
+  @doc """
+  Capa da Deezer para o álbum do `mbid` cuja capa do Cover Art Archive não carregou no navegador.
+  Achando, troca a capa gravada; devolve a URL ou `nil`.
+  """
+  def deezer_cover_for(mbid) do
+    with %Album{} = album <- Repo.get_by(Album, mbid: mbid) |> Repo.preload(:artist),
+         url when is_binary(url) <- Jukeboxd.Deezer.cover_url(album.title, album.artist.name) do
+      Repo.update_all(from(a in Album, where: a.id == ^album.id), set: [cover_url: url])
+      url
+    else
+      _ -> nil
+    end
+  end
+
+  @doc "Mesmo que `ensure_cover/1` para uma lista, em segundo plano (a resposta não espera)."
+  def ensure_covers_async(albums) do
+    case Enum.filter(albums, &(is_nil(&1.cover_url) and match?(%Artist{}, &1.artist))) do
+      [] ->
+        :ok
+
+      missing ->
+        Task.Supervisor.start_child(Jukeboxd.TaskSupervisor, fn ->
+          Enum.each(Enum.take(missing, 10), &ensure_cover/1)
+        end)
+
+        :ok
+    end
+  end
+
   # Duas consultas: o texto livre acha títulos; a por artista traz a discografia oficial,
   # que a busca livre esconde atrás de covers e tributos com o nome do artista no título.
   defp remote_search(query, limit) do
