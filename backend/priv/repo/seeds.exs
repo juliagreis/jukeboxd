@@ -86,6 +86,8 @@ else
          primary_type: "Album",
          genre: row["genre"],
          tracks_count: tracks_count,
+         # as faixas já vêm do catalog_seed.json; sem isto a 1ª visita ao álbum consulta o MusicBrainz
+         synced_at: DateTime.utc_now(:second),
          cover_url: "https://coverartarchive.org/release-group/#{row["mbid"]}/front-500"
        })}
     end)

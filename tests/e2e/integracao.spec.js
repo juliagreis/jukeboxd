@@ -15,7 +15,10 @@ async function abrirAlbum(page, titulo) {
   await page.goto('/search.html');
   await page.getByLabel('Termo de busca').fill(titulo);
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-  await page.getByRole('link', { name: new RegExp(titulo) }).first().click();
+  // a busca pode se atualizar sozinha com o que chega do MusicBrainz, então abre o álbum de título exato pela API
+  const res = await page.request.get(`/api/search?type=albums&q=${encodeURIComponent(titulo)}`);
+  const album = (await res.json()).data.albums.find(a => a.title === titulo);
+  await page.goto(`/album.html?id=${album.id}`);
   await expect(page.getByRole('heading', { name: titulo })).toBeVisible();
 }
 

@@ -519,8 +519,9 @@ test.describe('Spotify', () => {
       '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
       '/api/spotify/suggestions': { toRate: [{ title: 'Sem Capa', artist: 'X', cover: '/images/cover-placeholder.svg', searchQuery: 'x' }], fromTopArtists: [] },
     });
+    const sugestoes = page.waitForResponse(r => r.url().includes('/api/spotify/suggestions'));
     await page.goto('/index.html');
-    await expect(page.getByRole('heading', { name: 'Atividade recente' })).toBeVisible();
+    await sugestoes;
     await expect(page.locator('#spotify-section')).toBeHidden();
   });
 });
