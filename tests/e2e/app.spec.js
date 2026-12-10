@@ -54,7 +54,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('home exposes the main navigation and opens catalog search', async ({ page }) => {
+test('início mostra a navegação e abre a busca no catálogo', async ({ page }) => {
   await page.goto('/index.html');
   await expect(page.getByRole('heading', { name: 'Avalie e compartilhe o que você ouve.' })).toBeVisible();
   await page.getByRole('link', { name: 'Explorar catálogo' }).click();
@@ -62,7 +62,7 @@ test('home exposes the main navigation and opens catalog search', async ({ page 
   await expect(page.getByRole('heading', { name: 'Buscar no catálogo' })).toBeVisible();
 });
 
-test('search displays a matching album and an empty state', async ({ page }) => {
+test('busca mostra o álbum encontrado e o estado vazio', async ({ page }) => {
   await page.goto('/search.html');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await expect(page.getByRole('link', { name: /Disco de Teste/ })).toBeVisible();
@@ -72,7 +72,7 @@ test('search displays a matching album and an empty state', async ({ page }) => 
   await expect(page.getByText(/Nenhum resultado em álbuns/)).toBeVisible();
 });
 
-test('login reports rejected credentials', async ({ page }) => {
+test('login avisa quando e-mail ou senha estão errados', async ({ page }) => {
   await page.goto('/login.html');
   await page.locator('#email').fill('marina@example.com');
   await page.locator('#password').fill('senha-errada');
@@ -80,7 +80,7 @@ test('login reports rejected credentials', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('inválidos');
 });
 
-test('successful login redirects to the home page', async ({ page }) => {
+test('login certo leva para a página inicial', async ({ page }) => {
   await page.goto('/login.html');
   await page.locator('#email').fill('marina@example.com');
   await page.locator('#password').fill('senha123');

@@ -2,7 +2,8 @@
   "name": "jukeboxd-e2e",
   "private": true,
   "scripts": {
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:integracao": "playwright test -c playwright.integracao.config.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0"
