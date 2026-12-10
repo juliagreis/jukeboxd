@@ -1,5 +1,5 @@
 defmodule JukeboxdWeb.SearchImportTest do
-  # O fallback do Cachex roda em outro processo, então o mock precisa ser global.
+  # A importação roda em outro processo, então o mock precisa ser global.
   use JukeboxdWeb.ConnCase, async: false
 
   import Mox
@@ -23,12 +23,33 @@ defmodule JukeboxdWeb.SearchImportTest do
     }
   end
 
-  test "busca importa do MusicBrainz, sem duplicar e sem bootlegs fora do termo", %{conn: conn} do
-    term = "duo teste #{System.unique_integer([:positive])}"
+  defp wait_done(term, tries \\ 100) do
+    key = {:music_brainz_search, String.downcase(term)}
 
-    # 1ª consulta: texto livre; 2ª: discografia oficial do artista.
-    expect(Jukeboxd.MusicBrainzMock, :search_release_groups, 2, fn
+    case Cachex.get(:jukeboxd_cache, key) do
+      {:ok, :done} ->
+        :ok
+
+      _ when tries > 0 ->
+        Process.sleep(20)
+        wait_done(term, tries - 1)
+
+      _ ->
+        flunk("importação não terminou")
+    end
+  end
+
+  test "importa em segundo plano, sem duplicar nem trazer bootlegs fora do termo", %{conn: conn} do
+    term = "duo teste #{System.unique_integer([:positive])}"
+    test_pid = self()
+
+    # 1ª consulta: texto livre; 2ª: discografia oficial do artista. Demora para provar que a
+    # resposta HTTP não espera o MusicBrainz.
+    stub(Jukeboxd.MusicBrainzMock, :search_release_groups, fn
       ^term, _opts ->
+        send(test_pid, :mb_called)
+        Process.sleep(300)
+
         {:ok,
          %{
            "release-groups" => [
@@ -39,12 +60,68 @@ defmodule JukeboxdWeb.SearchImportTest do
 
       "artist:" <> _, _opts ->
         {:ok, %{"release-groups" => [group("rg-1", "Lar"), group("rg-3", "Segundo Disco")]}}
+
+      # importações de outros testes que ainda estejam rodando
+      _other, _opts ->
+        {:error, :stray}
     end)
 
-    conn |> get("/api/search", %{"q" => term}) |> json_response(200)
+    {micros, body} =
+      :timer.tc(fn -> conn |> get("/api/search", %{"q" => term}) |> json_response(200) end)
+
+    assert micros < 250_000
+    assert body["importing"] == true
+    assert body["data"]["albums"] == []
+
+    # mesmo termo (caixa e espaços diferentes) durante a importação: não dispara de novo
+    again =
+      conn |> get("/api/search", %{"q" => "  " <> String.upcase(term)}) |> json_response(200)
+
+    assert again["importing"] == true
+
+    wait_done(term)
+    assert_received :mb_called
+    refute_received :mb_called
 
     # "Lar" veio nas duas consultas e entra uma vez; o ao vivo não bate com o termo e fica de fora.
     imported = Jukeboxd.Repo.all(Jukeboxd.Catalog.Album) |> Enum.map(& &1.title) |> Enum.sort()
     assert imported == ["Lar", "Segundo Disco"]
+
+    done = conn |> get("/api/search", %{"q" => term}) |> json_response(200)
+    assert done["importing"] == false
+
+    found =
+      conn
+      |> get("/api/search", %{"q" => "Segundo Disco", "type" => "albums"})
+      |> json_response(200)
+
+    assert [%{"title" => "Segundo Disco"}] = found["data"]["albums"]
+  end
+
+  test "capa 404 vira nil depois da gravação e sem termo não importa", %{conn: conn} do
+    term = "sem capa #{System.unique_integer([:positive])}"
+    stub(Jukeboxd.MusicBrainzMock, :cover_exists?, fn _ -> {:ok, false} end)
+
+    stub(Jukeboxd.MusicBrainzMock, :search_release_groups, fn _q, _o ->
+      {:ok, %{"release-groups" => [group("rg-9", term)]}}
+    end)
+
+    assert conn
+           |> get("/api/search", %{"q" => term})
+           |> json_response(200)
+           |> Map.fetch!("importing")
+
+    wait_done(term)
+    # a conferência da capa roda depois da gravação; olha só o álbum deste termo, porque a
+    # importação em segundo plano do teste anterior pode terminar durante este
+    assert Enum.any?(1..100, fn _ ->
+             match?(%{cover_url: nil}, Jukeboxd.Repo.get_by(Jukeboxd.Catalog.Album, title: term)) or
+               (Process.sleep(20) && false)
+           end)
+
+    assert conn
+           |> get("/api/search", %{"type" => "albums"})
+           |> json_response(200)
+           |> Map.fetch!("importing") == false
   end
 end

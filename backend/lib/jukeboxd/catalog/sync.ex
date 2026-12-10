@@ -14,14 +14,53 @@ defmodule Jukeboxd.Catalog.Sync do
     end
   end
 
-  @doc "Grava resultados de busca (já trazem título, artista e ano), sem nova chamada ao MusicBrainz."
+  @doc """
+  Grava resultados de busca (já trazem título, artista e ano) sem nova chamada ao MusicBrainz.
+  A capa é gravada de imediato e conferida depois, em paralelo e com timeout curto.
+  """
   def upsert_search_hits(groups) do
-    groups
-    |> Task.async_stream(&cover_url(&1["id"]), max_concurrency: 8, timeout: 5_000, ordered: true)
-    |> Enum.zip(groups)
-    |> Enum.map(fn {{:ok, cover}, group} ->
-      with {:ok, album} <- persist(group, nil, cover), do: {:ok, Repo.preload(album, :artist)}
+    albums =
+      Enum.map(groups, fn group ->
+        with {:ok, album} <- persist(group, nil, cover_link(group["id"])),
+             do: {:ok, Repo.preload(album, :artist)}
+      end)
+
+    missing =
+      albums
+      |> Enum.flat_map(fn
+        {:ok, a} -> [a]
+        _ -> []
+      end)
+      |> missing_cover_ids()
+
+    Enum.map(albums, fn
+      {:ok, album} -> {:ok, if(album.id in missing, do: %{album | cover_url: nil}, else: album)}
+      error -> error
     end)
+  end
+
+  defp missing_cover_ids(albums) do
+    albums
+    |> Task.async_stream(&{&1.id, safe_cover_exists(&1.mbid)},
+      max_concurrency: 8,
+      timeout: 5_000,
+      on_timeout: :kill_task
+    )
+    |> Enum.flat_map(fn
+      {:ok, {id, {:ok, false}}} ->
+        Repo.update_all(from(a in Album, where: a.id == ^id), set: [cover_url: nil])
+        [id]
+
+      _ ->
+        []
+    end)
+  end
+
+  # um erro na conferência de capa nunca derruba a importação
+  defp safe_cover_exists(mbid) do
+    Jukeboxd.MusicBrainz.client().cover_exists?(mbid)
+  rescue
+    _ -> :error
   end
 
   defp persist(group, synced_at, cover_url) do
@@ -206,9 +245,11 @@ defmodule Jukeboxd.Catalog.Sync do
   defp cover_url(mbid) do
     case Jukeboxd.MusicBrainz.client().cover_exists?(mbid) do
       {:ok, false} -> nil
-      _ -> "https://coverartarchive.org/release-group/#{mbid}/front-500"
+      _ -> cover_link(mbid)
     end
   end
+
+  defp cover_link(mbid), do: "https://coverartarchive.org/release-group/#{mbid}/front-500"
 
   defp parse_year(year) do
     case Integer.parse(year) do

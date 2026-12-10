@@ -525,3 +525,4 @@ body.has-dialog{ overflow: hidden; }
 .followed-lists h3{ margin: 0 0 16px; font-size: 1.125rem; }
 .panel-actions{ display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .review--card .review__body + a{ display: inline-block; margin-top: 6px; font-size: .85rem; color: var(--amber); }
+.feed-more{ display: block; margin: 16px auto 0; }

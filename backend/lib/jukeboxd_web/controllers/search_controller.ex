@@ -18,9 +18,14 @@ defmodule JukeboxdWeb.SearchController do
     has_more = length(values) > limit
     data = %{type_key(type) => Enum.take(values, limit)}
 
+    importing =
+      type in [nil, "albums", "artists", "songs"] and page == 1 and
+        String.trim(query) != "" and Catalog.import_remote_search(query)
+
     json(conn, %{
       data: data,
       page: page,
+      importing: importing,
       hasMore: has_more,
       nextCursor:
         if(has_more, do: Jukeboxd.Pagination.encode_cursor(%{"page" => page + 1}), else: nil)

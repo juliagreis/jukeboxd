@@ -12,6 +12,7 @@ defmodule Jukeboxd.Application do
       {DNSCluster, query: Application.get_env(:jukeboxd, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jukeboxd.PubSub},
       Jukeboxd.RateLimit,
+      {Task.Supervisor, name: Jukeboxd.TaskSupervisor},
       {Oban, Application.fetch_env!(:jukeboxd, Oban)},
       JukeboxdWeb.Endpoint
     ]
