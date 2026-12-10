@@ -41,3 +41,12 @@ test('nota dada por quem entrou fica gravada depois de recarregar a página', as
   await page.reload();
   await expect(page.locator('#header-rating-input')).toHaveAttribute('data-value', '3');
 });
+
+test('quem já entrou não vê convite para criar conta e sai do cadastro', async ({ page }) => {
+  await entrar(page);
+  await expect(page.locator('[data-auth-visitor]:visible')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Entrar' })).toBeHidden();
+
+  await page.goto('/register.html');
+  await expect(page).toHaveURL(/index\.html$/);
+});

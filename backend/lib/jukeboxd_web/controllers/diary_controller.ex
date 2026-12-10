@@ -1,23 +1,38 @@
 defmodule JukeboxdWeb.DiaryController do
   use JukeboxdWeb, :controller
 
-  alias Jukeboxd.Library
+  alias Jukeboxd.{Library, Repo, Reviews}
   alias JukeboxdWeb.Serializers
 
   action_fallback(JukeboxdWeb.FallbackController)
 
-  @doc "POST /api/diary  {albumId, listenedOn?: 'YYYY-MM-DD', note?}"
+  @doc "POST /api/diary  {albumId, listenedOn?: 'YYYY-MM-DD', note?, rating?: 0.5..5 (só álbum; grava também a nota do álbum)}"
   def create(conn, params) do
     attrs = %{
       "listened_on" => params["listenedOn"] || params["listened_on"],
       "note" => params["note"]
     }
 
+    user = conn.assigns.current_user
+
     result =
-      if params["trackId"] do
-        Library.log_track_entry(conn.assigns.current_user, params["trackId"], attrs)
-      else
-        Library.log_entry(conn.assigns.current_user, params["albumId"], attrs)
+      cond do
+        params["trackId"] ->
+          Library.log_track_entry(user, params["trackId"], attrs)
+
+        # nota e escuta juntas: se uma falhar, nenhuma fica gravada
+        not is_nil(params["rating"]) ->
+          Repo.transaction(fn ->
+            with {:ok, _} <- Reviews.rate_album(user, params["albumId"], params["rating"]),
+                 {:ok, entry} <- Library.log_entry(user, params["albumId"], attrs) do
+              entry
+            else
+              {:error, reason} -> Repo.rollback(reason)
+            end
+          end)
+
+        true ->
+          Library.log_entry(user, params["albumId"], attrs)
       end
 
     with {:ok, entry} <- result do

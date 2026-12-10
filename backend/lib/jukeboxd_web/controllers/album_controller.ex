@@ -1,20 +1,30 @@
 defmodule JukeboxdWeb.AlbumController do
   use JukeboxdWeb, :controller
 
-  alias Jukeboxd.{Catalog, Library, Reviews}
+  alias Jukeboxd.{Catalog, Library, Reviews, Social}
   alias JukeboxdWeb.Serializers
 
   action_fallback(JukeboxdWeb.FallbackController)
 
   @doc "GET /api/albums?q=&genre=&artist_id=&sort=rating|year|popular|title&page=&limit="
   def index(conn, params) do
-    json(conn, %{data: params |> Catalog.list_albums() |> Enum.map(&Serializers.album/1)})
+    json(conn, %{
+      data: params |> home_launches() |> Catalog.list_albums() |> Enum.map(&Serializers.album/1)
+    })
   end
+
+  # `sort=year` sem q/genre/artist_id é a lista "Lançamentos recentes" da home: só com capa e sem duplicados
+  defp home_launches(%{"sort" => "year"} = params)
+       when not is_map_key(params, "q") and not is_map_key(params, "genre") and
+              not is_map_key(params, "artist_id"),
+       do: Map.put(params, "covered", "1")
+
+  defp home_launches(params), do: params
 
   @doc "GET /api/genres"
   def genres(conn, _params), do: json(conn, %{data: Catalog.list_genres()})
 
-  @doc "GET /api/albums/:id — se houver login, inclui `userRating` e `favorited`."
+  @doc "GET /api/albums/:id: se houver login, inclui `userRating` e `favorited`."
   def show(conn, %{"id" => id}) do
     with {:ok, album} <- Catalog.fetch_album(id),
          {:ok, album} <- Catalog.ensure_synced(album) do
@@ -42,6 +52,23 @@ defmodule JukeboxdWeb.AlbumController do
           sameGenre: Enum.map(related.same_genre, &Serializers.album/1)
         }
       })
+    end
+  end
+
+  @doc "GET /api/albums/:id/friends: quem o visitante segue e deu nota ao álbum (visitante: [])."
+  def friends(conn, %{"id" => id}) do
+    with {:ok, album} <- Catalog.fetch_album(id) do
+      data =
+        case conn.assigns.current_user do
+          nil ->
+            []
+
+          user ->
+            for %{user: u, rating: rating} <- Social.friends_ratings(user, album.id),
+                do: %{user: Serializers.user(u), rating: rating}
+        end
+
+      json(conn, %{data: data})
     end
   end
 

@@ -62,6 +62,7 @@ defmodule Jukeboxd.Lists.List do
     field(:is_public, :boolean, default: true)
     field(:kind, :string)
     field(:ranked, :boolean, default: false)
+    field(:cover_url, :string)
     field(:likes_count, :integer, default: 0)
     field(:items_count, :integer, default: 0)
     belongs_to(:user, Jukeboxd.Accounts.User)
@@ -115,6 +116,20 @@ defmodule Jukeboxd.Social.Activity do
     field(:target_id, :binary_id)
     field(:metadata, :map, default: %{})
     belongs_to(:actor, Jukeboxd.Accounts.User)
+    timestamps(updated_at: false)
+  end
+end
+
+defmodule Jukeboxd.Social.Notification do
+  @moduledoc false
+  use Jukeboxd.Schema
+
+  schema "notifications" do
+    field(:type, :string)
+    field(:read_at, :utc_datetime)
+    belongs_to(:recipient, Jukeboxd.Accounts.User)
+    belongs_to(:actor, Jukeboxd.Accounts.User)
+    belongs_to(:review, Jukeboxd.Reviews.Review)
     timestamps(updated_at: false)
   end
 end

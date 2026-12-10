@@ -1,4 +1,4 @@
-/* Listas da comunidade — dados persistidos no Phoenix. */
+/* Listas da comunidade, com dados persistidos no Phoenix. */
 document.addEventListener('DOMContentLoaded', async () => {
   const grid = document.getElementById('lists-grid');
   const tablist = document.querySelector('.search-tabs[role="tablist"]');
@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function load() {
     const id = ++requestId;
     if (filter === 'mine' && !me) {
-      grid.innerHTML = '<p>Entre para ver as suas listas. <a href="login.html?next=lists.html">Entrar</a></p>';
+      grid.innerHTML = loginGateHTML('lists.html', 'Entre para ver e montar as suas listas.');
       return;
     }
     grid.setAttribute('aria-busy', 'true');
@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (id !== requestId) return;
       const lists = filter === 'mine' ? data.filter(l => l.userId === me?.id) : data;
       grid.innerHTML = lists.length
-        ? lists.map(l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers"><span class="cover-placeholder" aria-hidden="true">${icon('music')}</span></div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${Number(l.itemsCount || 0)} álbuns</span><span>${icon('heart')} ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`).join('')
+        ? lists.map(l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers">${listCoverHTML(l)}</div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${plural(l.itemsCount, 'álbum', 'álbuns')}</span><span>${icon('heart')} ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`).join('')
         : `<p>${filter === 'mine' ? 'Você ainda não tem listas. Use “Nova lista” para criar a primeira.' : 'Nenhuma lista pública encontrada.'}</p>`;
     } catch (error) { if (id === requestId) setError(error); }
     finally { if (id === requestId) grid.removeAttribute('aria-busy'); }

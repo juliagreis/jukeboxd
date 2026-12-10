@@ -38,12 +38,15 @@ defmodule JukeboxdWeb.Router do
     get("/albums/:id", AlbumController, :show)
     get("/albums/:id/tracks", AlbumController, :tracks)
     get("/albums/:id/related", AlbumController, :related)
+    get("/albums/:id/friends", AlbumController, :friends)
     get("/albums/:id/reviews", ReviewController, :index)
 
     get("/artists", ArtistController, :index)
     get("/artists/:id", ArtistController, :show)
     get("/tracks/:id", TrackController, :show)
     get("/tracks/:id/reviews", ReviewController, :index_track)
+    # logado: atividade de quem segue; visitante: atividade pública geral
+    get("/feed", FeedController, :index)
     get("/users/suggestions", SocialController, :suggestions)
 
     get("/users/:handle", UserController, :show)
@@ -58,6 +61,8 @@ defmodule JukeboxdWeb.Router do
     get("/lists/:id", ListController, :show)
 
     get("/reviews/:id/comments", ReviewController, :comments)
+    get("/reviews/:id/likes", SocialController, :review_likes)
+    get("/lists/:id/likes", SocialController, :list_likes)
   end
 
   # Rotas que exigem a sessão cookie Phoenix.
@@ -67,7 +72,9 @@ defmodule JukeboxdWeb.Router do
     delete("/auth/logout", AuthController, :logout)
     patch("/me", UserController, :update)
     post("/me/avatar", UserController, :upload_avatar)
-    get("/feed", FeedController, :index)
+    get("/notifications", NotificationController, :index)
+    post("/notifications/read", NotificationController, :read)
+    get("/users/:handle/compatibility", SocialController, :compatibility)
     get("/recommendations", RecommendationController, :index)
     get("/me/stats", StatsController, :show)
     get("/me/stats/years", StatsController, :years)
@@ -76,6 +83,8 @@ defmodule JukeboxdWeb.Router do
     post("/lists", ListController, :create)
     patch("/lists/:id", ListController, :update)
     delete("/lists/:id", ListController, :delete)
+    post("/lists/:id/cover", ListController, :upload_cover)
+    delete("/lists/:id/cover", ListController, :remove_cover)
     post("/lists/:id/items", ListController, :add_item)
     delete("/lists/:id/items/:item_id", ListController, :remove_item)
     put("/lists/:id/like", ListController, :like)

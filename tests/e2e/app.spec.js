@@ -88,6 +88,57 @@ test('login certo leva para a página inicial', async ({ page }) => {
   await expect(page).toHaveURL(/index\.html$/);
 });
 
+test.describe('início logado', () => {
+  const user = { id: 'user-1', name: 'Marina', handle: '@marina' };
+  const bia = { id: 'user-2', name: 'Bia', handle: '@bia', avatar: '/images/cover-placeholder.svg' };
+  const meta = { albumId: 'album-1', title: 'Disco de Teste', artist: 'Banda Exemplo', cover: '/images/cover-placeholder.svg', rating: 4 };
+  const feed = [{
+    id: 'a1', actor: bia, verb: 'reviewed', targetType: 'review', targetId: 'review-9', insertedAt: new Date().toISOString(),
+    metadata: { ...meta, excerpt: 'x'.repeat(250) }, review: { id: 'review-9', likesCount: 2, commentsCount: 0, liked: false },
+  }];
+
+  test('feed mostra trecho da resenha, estrelas e Curtir', async ({ page }) => {
+    const calls = [];
+    await page.route('**/api/**', async route => {
+      const { pathname } = new URL(route.request().url());
+      const method = route.request().method();
+      if (method !== 'GET') calls.push({ method, pathname });
+      if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user } });
+      if (pathname === '/api/feed') return route.fulfill({ json: { data: feed, nextCursor: null } });
+      if (pathname === '/api/users/suggestions') return route.fulfill({ json: { data: [] } });
+      if (pathname === '/api/reviews/review-9/like') return route.fulfill({ json: { data: { liked: true, likesCount: 3 } } });
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto('/index.html');
+    await expect(page.getByRole('heading', { name: 'Avalie e compartilhe o que você ouve.' })).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Avalie seu primeiro álbum' })).toBeVisible();
+    await expect(page.getByText('Você já segue todo mundo por aqui.')).toBeVisible();
+    await expect(page.locator('.feed-item__quote')).toHaveText('x'.repeat(200) + '…');
+    await expect(page.locator('.feed-item time')).toHaveText('agora');
+    await expect(page.locator('.feed-item .user-link')).toHaveAttribute('href', /profile\.html\?handle=bia/);
+    await page.getByRole('button', { name: /Curtir/ }).click();
+    await expect(page.getByRole('button', { name: '3 curtidas', exact: true })).toBeVisible();
+    expect(calls).toContainEqual({ method: 'PUT', pathname: '/api/reviews/review-9/like' });
+  });
+
+  test('sugestões têm Seguir inline', async ({ page }) => {
+    const calls = [];
+    await page.route('**/api/**', async route => {
+      const { pathname } = new URL(route.request().url());
+      if (route.request().method() !== 'GET') calls.push(pathname);
+      if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user } });
+      if (pathname === '/api/users/suggestions') return route.fulfill({ json: { data: [bia] } });
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto('/index.html');
+    await page.getByRole('button', { name: 'Seguir' }).click();
+    await expect(page.getByRole('button', { name: 'Seguindo' })).toBeVisible();
+    expect(calls).toContain('/api/users/bia/follow');
+  });
+});
+
 test.describe('página do álbum', () => {
   const user = { id: 'user-1', name: 'Marina', handle: '@marina' };
 
@@ -117,6 +168,51 @@ test.describe('página do álbum', () => {
     return calls;
   }
 
+  test('logada vê quem ela segue que ouviu o álbum', async ({ page }) => {
+    await mockAlbumApi(page, { loggedIn: true });
+    await page.route('**/api/albums/album-1/friends', route => route.fulfill({ json: { data: [{ user: { id: 'user-2', name: 'Bia', handle: '@bia', avatar: '/images/cover-placeholder.svg' }, rating: 4.5 }] } }));
+    await page.goto('/album.html?id=album-1');
+    await expect(page.getByRole('heading', { name: 'Seus amigos ouviram' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Perfil de Bia' })).toHaveAttribute('href', /handle=bia$/);
+  });
+
+  test('número de curtidas da resenha abre quem curtiu, com Seguir', async ({ page }) => {
+    await mockAlbumApi(page, { loggedIn: true });
+    const bia = { id: 'user-2', name: 'Bia', handle: '@bia', following: false };
+    await page.route('**/api/albums/album-1/reviews', route => route.fulfill({ json: { data: [
+      { id: 'r1', userId: 'user-9', user: { id: 'user-9', name: 'Caio', handle: '@caio' }, body: 'Muito bom', rating: 4, date: new Date().toISOString(), likesCount: 1, commentsCount: 0, liked: false },
+      { id: 'r2', userId: 'user-8', user: { id: 'user-8', name: 'Dani', handle: '@dani' }, body: 'Ok', rating: 3, date: new Date().toISOString(), likesCount: 0, commentsCount: 0, liked: false },
+    ] } }));
+    await page.route('**/api/reviews/r1/likes', route => route.fulfill({ json: { data: [bia] } }));
+    await page.route('**/api/users/bia/follow', route => route.fulfill({ json: { data: { following: true } } }));
+    await page.goto('/album.html?id=album-1');
+    await expect(page.getByRole('button', { name: '1 curtida', exact: true })).toHaveCount(1);
+    await expect(page.locator('[data-likers]')).toHaveCount(1);
+    await page.getByRole('button', { name: '1 curtida', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Curtidas' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Bia @bia' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Seguir' }).click();
+    await expect(dialog.getByRole('button', { name: 'Seguindo' })).toBeVisible();
+  });
+
+  test('o ano do álbum é link para a busca por ano', async ({ page }) => {
+    await mockAlbumApi(page, { loggedIn: false });
+    await page.goto('/album.html?id=album-1');
+    await expect(page.getByRole('link', { name: '2024', exact: true })).toHaveAttribute('href', 'search.html?type=albums&year=2024');
+  });
+
+  test('busca por ano mostra o chip removível e repassa year à API', async ({ page }) => {
+    const years = [];
+    await page.route('**/api/search*', route => { years.push(new URL(route.request().url()).searchParams.get('year')); return route.fulfill({ json: { data: { albums: [album] }, page: 1, hasMore: false, nextCursor: null } }); });
+    await page.goto('/search.html?type=albums&year=2024');
+    await expect(page.getByRole('button', { name: /Remover filtro do ano 2024/ })).toBeVisible();
+    await expect.poll(() => years).toContain('2024');
+    await page.getByRole('button', { name: /Remover filtro do ano 2024/ }).click();
+    await expect(page.locator('#year-filter-group')).toBeHidden();
+    await expect.poll(() => years.at(-1)).toBeFalsy();
+  });
+
   test('visitante vê o convite para entrar em vez dos controles de nota', async ({ page }) => {
     await mockAlbumApi(page, { loggedIn: false });
     await page.goto('/album.html?id=album-1');
@@ -132,6 +228,26 @@ test.describe('página do álbum', () => {
     await page.getByRole('button', { name: '4 estrelas' }).first().click({ position: { x: 20, y: 11 } });
     await expect(page.getByText('Avaliação salva: 4 de 5.')).toBeVisible();
     expect(calls).toContainEqual({ method: 'PUT', pathname: '/api/albums/album-1/rating', body: { value: 4 } });
+  });
+
+  test('sem nota: mostra "sem notas ainda" e esconde Remover nota até avaliar', async ({ page }) => {
+    await mockAlbumApi(page, { loggedIn: true });
+    await page.route('**/api/albums/album-1', route => route.fulfill({ json: { data: { ...album, rating: 0, ratingsCount: 0, userRating: 0 } } }));
+    await page.goto('/album.html?id=album-1');
+    await expect(page.locator('#stat-rating-box')).toContainText('sem notas ainda');
+    await expect(page.getByRole('button', { name: 'Remover nota' })).toBeHidden();
+    await page.getByRole('button', { name: '4 estrelas' }).first().click({ position: { x: 20, y: 11 } });
+    await expect(page.getByRole('button', { name: 'Remover nota' })).toBeVisible();
+  });
+
+  test('registrar escuta com nota grava a nota junto no diário', async ({ page }) => {
+    const calls = await mockAlbumApi(page, { loggedIn: true });
+    await page.goto('/album.html?id=album-1');
+    await page.getByRole('button', { name: /Registrar escuta/ }).click();
+    await page.getByLabel('Nota (opcional)').selectOption('4.5');
+    await page.getByRole('button', { name: 'Registrar', exact: true }).click();
+    await expect(page.getByText('Escuta e nota registradas.')).toBeVisible();
+    expect(calls.find(c => c.method === 'POST' && c.pathname === '/api/diary').body.rating).toBe(4.5);
   });
 
   test('favoritar e desfavoritar alternam o botão e chamam a API', async ({ page }) => {
@@ -167,4 +283,98 @@ test.describe('página do álbum', () => {
     expect(review.body).toEqual({ body: 'Álbum excelente do começo ao fim.' });
     await expect(page.locator('#review-body')).toHaveValue('');
   });
+});
+
+test.describe('perfil e sino', () => {
+  const me = { id: 'user-1', name: 'Marina', handle: '@marina' };
+  const theo = { id: 'user-3', name: 'Theo', handle: '@theo.f', counts: { diary: 0, followers: 1, following: 0 }, following: false };
+  const bia = { id: 'user-2', name: 'Bia', handle: '@bia', following: false };
+  const rated = (id, title, year, userRating) => ({ id, title, artist: 'X', year, cover: '/images/cover-placeholder.svg', userRating });
+
+  async function mock(page, notes) {
+    let unread = notes.length;
+    await page.route('**/api/**', async route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me } });
+      if (pathname === '/api/users/theo.f') return route.fulfill({ json: { data: theo } });
+      if (pathname === '/api/users/theo.f/ratings') return route.fulfill({ json: { data: [rated('a1', 'Velho', 2020, 5), rated('a2', 'Novo', 2024, 3.5), rated('a3', 'Novo 2', 2024, 5)], hasMore: false, genres: [], total: 3 } });
+      if (pathname === '/api/users/theo.f/followers') return route.fulfill({ json: { data: [bia] } });
+      if (pathname === '/api/users/theo.f/compatibility') return route.fulfill({ json: { data: { score: 82, common: 5, shared: [rated('a1', 'Velho', 2020, 5)] } } });
+      if (pathname === '/api/users/bia/follow') return route.fulfill({ json: { data: { following: true } } });
+      if (pathname === '/api/notifications') return route.fulfill({ json: { data: notes.map(n => ({ ...n, read: unread === 0 })), unreadCount: unread } });
+      if (pathname === '/api/notifications/read') { unread = 0; return route.fulfill({ json: { data: { unreadCount: 0 } } }); }
+      return route.fulfill({ json: { data: [] } });
+    });
+  }
+
+  test('compatibilidade, diálogo de seguidores e Estante por ano', async ({ page }) => {
+    await mock(page, []);
+    await page.goto('/profile.html?handle=theo.f');
+    await expect(page.getByText('Compatibilidade: 82%')).toBeVisible();
+    const open = page.getByRole('button', { name: /1\s*seguidor$/ });
+    await expect(page.locator('.profile-head__stats li').first()).toContainText('avaliações');
+    await open.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('@bia')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Seguir' }).click();
+    await expect(dialog.getByRole('button', { name: 'Seguindo' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+    await page.getByRole('tab', { name: 'Estante' }).click();
+    await expect(page.getByRole('heading', { name: '5 estrelas', exact: true })).toBeVisible();
+    await page.locator('#shelf-group').selectOption('year');
+    await expect(page.locator('.shelf-group h3')).toHaveText(['2024', '2020']);
+  });
+
+  test('sino mostra o selo, lista as frases e zera ao marcar como lidas', async ({ page }) => {
+    const at = new Date().toISOString();
+    await mock(page, [
+      { id: 'n1', type: 'follow', insertedAt: at, actor: bia, review: null },
+      { id: 'n2', type: 'review_like', insertedAt: at, actor: bia, review: { id: 'r1', albumId: 'album-1', albumTitle: 'Disco de Teste' } },
+    ]);
+    await page.goto('/index.html');
+    await expect(page.locator('.bell__badge')).toHaveText('2');
+    await page.getByRole('button', { name: /Notificações/ }).click();
+    await expect(page.getByText('Bia começou a seguir você')).toBeVisible();
+    await expect(page.getByText('Bia curtiu sua resenha de Disco de Teste')).toBeVisible();
+    await page.getByRole('button', { name: 'Marcar todas como lidas' }).click();
+    await expect(page.locator('.bell__badge')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.bell__panel')).toBeHidden();
+  });
+});
+
+test('dono da lista troca a capa, remove e edita o nome', async ({ page }) => {
+  const owner = { id: 'u1', name: 'Marina', handle: '@marina.a', avatar: '/images/avatar-placeholder.svg' };
+  const list = { id: 'l1', title: 'Minha lista', description: '', isPublic: true, likesCount: 0, itemsCount: 0, userId: 'u1', cover: null, user: owner, items: [], liked: false, following: false };
+  await page.route('**/api/**', route => {
+    const { pathname } = new URL(route.request().url());
+    const method = route.request().method();
+    if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 't' } });
+    if (pathname === '/api/auth/me') return route.fulfill({ json: { user: owner } });
+    if (pathname === '/api/lists/l1/cover') { list.cover = method === 'POST' ? '/images/cover-placeholder.svg' : null; return route.fulfill({ json: { data: list } }); }
+    if (pathname === '/api/lists/l1' && method === 'PATCH') { list.title = route.request().postDataJSON().title; return route.fulfill({ json: { data: list } }); }
+    if (pathname === '/api/lists/l1') return route.fulfill({ json: { data: list } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/list-detail.html?id=l1');
+  await expect(page.locator('.list-detail-head__art .cover-placeholder')).toBeVisible();
+  await page.locator('#list-cover-upload').setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
+  await expect(page.getByText('Capa atualizada.')).toBeVisible();
+  await expect(page.locator('.list-detail-head__art img')).toHaveAttribute('src', '/images/cover-placeholder.svg');
+  await page.getByRole('button', { name: 'Remover capa' }).click();
+  await expect(page.getByText('Capa removida.')).toBeVisible();
+  await expect(page.locator('.list-detail-head__art .cover-placeholder')).toBeVisible();
+  await page.getByRole('button', { name: 'Editar nome e descrição' }).click();
+  await page.getByRole('dialog').locator('[name="title"]').fill('Nome novo');
+  await page.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(page.getByRole('heading', { name: 'Nome novo' })).toBeVisible();
+});
+
+test('escapeHTML escapa aspas para uso dentro de atributos', async ({ page }) => {
+  await page.goto('/index.html');
+  const out = await page.evaluate(() => escapeHTML(`" onmouseover=alert(1) x='<b>`));
+  expect(out).toBe('&quot; onmouseover=alert(1) x=&#39;&lt;b&gt;');
 });

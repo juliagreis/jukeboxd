@@ -3,7 +3,7 @@ defmodule JukeboxdWeb.AvatarController do
 
   alias JukeboxdWeb.AvatarStorage
 
-  @doc "GET /uploads/avatars/:file — cada envio gera um nome novo, então o cache pode ser longo."
+  @doc "GET /uploads/avatars/:file: cada envio gera um nome novo, então o cache pode ser longo."
   def show(conn, %{"file" => file}) do
     case AvatarStorage.fetch(file) do
       {content_type, data} ->

@@ -1,9 +1,12 @@
 /* ==========================================================================
-   Jukeboxd — auth.js  (login.html / register.html)
+   Jukeboxd: auth.js  (login.html / register.html)
    Valida no navegador (mesmas regras do servidor) e autentica via API Phoenix.
    Erros por campo usam aria-invalid/aria-describedby (ver main.js).
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', () => {
+  // Quem já entrou não tem o que fazer no login nem no cadastro.
+  window.JukeboxdSessionReady?.then(user => { if (user) location.replace(destination()); });
+
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const HANDLE = /^@?[a-zA-Z0-9_.]{3,20}$/;
 
@@ -46,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setBusy(button, true, busyLabel);
     try {
       await action();
+      rememberLogin(true);
       window.location.href = destination();
     } catch (error) {
       setBusy(button, false);

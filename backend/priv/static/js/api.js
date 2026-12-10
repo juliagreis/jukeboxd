@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Jukeboxd — api.js
+   Jukeboxd: api.js
    Camada de comunicação com o back-end Phoenix (API JSON em /api).
    Carregue ANTES dos scripts de página:  <script src="js/api.js"></script>
 
@@ -65,7 +65,7 @@
         const csrf = await fetch(API_BASE + '/csrf', { credentials: 'include', headers: { Accept: 'application/json' } });
         csrfToken = (await csrf.json()).csrfToken;
       } catch (_) {
-        throw new ApiError(0, { error: 'Não foi possível conectar ao servidor. A API está rodando?' });
+        throw new ApiError(0, { error: 'Não foi possível conectar ao servidor. Verifique sua internet e tente de novo.' });
       }
     }
     if (csrfToken && !['GET', 'HEAD'].includes(method)) headers['x-csrf-token'] = csrfToken;
@@ -114,13 +114,17 @@
     likeReview: (id) => request('/reviews/' + id + '/like', { method: 'PUT', body: {} }),
     unlikeReview: (id) => request('/reviews/' + id + '/like', { method: 'DELETE' }),
     reviewComments: (id) => request('/reviews/' + id + '/comments'),
+    reviewLikes: (id) => request('/reviews/' + id + '/likes'),
     commentReview: (id, body) => request('/reviews/' + id + '/comments', { method: 'POST', body: { body } }),
     createList: (data) => request('/lists', { method: 'POST', body: data }),
     updateList: (id, data) => request('/lists/' + id, { method: 'PATCH', body: data }),
+    uploadListCover: (id, file) => { const form = new FormData(); form.append('cover', file); return request('/lists/' + id + '/cover', { method: 'POST', body: form }); },
+    removeListCover: (id) => request('/lists/' + id + '/cover', { method: 'DELETE' }),
     deleteList: (id) => request('/lists/' + id, { method: 'DELETE' }),
     addListItem: (id, albumId, note) => request('/lists/' + id + '/items', { method: 'POST', body: { albumId, note } }),
     removeListItem: (id, itemId) => request('/lists/' + id + '/items/' + itemId, { method: 'DELETE' }),
     reorderList: (id, itemIds) => request('/lists/' + id + '/items/order', { method: 'PUT', body: { itemIds } }),
+    listLikes: (id) => request('/lists/' + id + '/likes'),
     likeList: (id) => request('/lists/' + id + '/like', { method: 'PUT', body: {} }),
     unlikeList: (id) => request('/lists/' + id + '/like', { method: 'DELETE' }),
     followList: (id) => request('/lists/' + id + '/follow', { method: 'PUT', body: {} }),
@@ -134,6 +138,7 @@
     album: (id) => request('/albums/' + id),
     albumTracks: (id) => request('/albums/' + id + '/tracks'),
     albumRelated: (id) => request('/albums/' + id + '/related'),
+    albumFriends: (id) => request('/albums/' + id + '/friends'),
     genres: () => request('/genres'),
     artists: (params) => request('/artists', { query: params }),
     artist: (id) => request('/artists/' + id),
@@ -156,8 +161,8 @@
     unfavorite: (albumId) => request('/albums/' + albumId + '/favorite', { method: 'DELETE' }),
     favoriteTrack: (trackId) => request('/tracks/' + trackId + '/favorite', { method: 'PUT', body: {} }),
     unfavoriteTrack: (trackId) => request('/tracks/' + trackId + '/favorite', { method: 'DELETE' }),
-    logListen: (albumId, listenedOn, note) =>
-      request('/diary', { method: 'POST', body: { albumId, listenedOn, note } }),
+    logListen: (albumId, listenedOn, note, rating) =>
+      request('/diary', { method: 'POST', body: { albumId, listenedOn, note, rating } }),
     logTrackListen: (trackId, listenedOn, note) =>
       request('/diary', { method: 'POST', body: { trackId, listenedOn, note } }),
     deleteDiaryEntry: (id) => request('/diary/' + id, { method: 'DELETE' }),
@@ -168,6 +173,9 @@
     userDiary: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/diary', { query: params }),
     userReviews: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/reviews', { query: params }),
     userFavorites: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/favorites'),
+    compatibility: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/compatibility'),
+    notifications: () => request('/notifications'),
+    markNotificationsRead: () => request('/notifications/read', { method: 'POST', body: {} }),
     userFollowers: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/followers'),
     userFollowing: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/following'),
 

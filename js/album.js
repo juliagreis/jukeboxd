@@ -1,4 +1,4 @@
-/* Jukeboxd — detalhe de álbum conectado à API (notas, resenhas, favorito, diário, listas). */
+/* Jukeboxd: detalhe de álbum conectado à API (notas, resenhas, favorito, diário, listas). */
 document.addEventListener('DOMContentLoaded', async () => {
   await (window.JukeboxdSessionReady || Promise.resolve(null));
   const id = qs('id');
@@ -11,28 +11,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     const me = Session.user;
     let headerRating = null;
     let onHeaderRated = () => {}; // a nota do topo também preenche a nota da resenha
+    let syncClearButton = () => {};
     let reviews = initialReviews;
-    document.getElementById('page-title').textContent = `${album.title} — Jukeboxd`;
-    document.title = `${album.title} — Jukeboxd`;
-    page.innerHTML = `<div class="detail-head__cover"><img src="${escapeHTML(album.cover)}" alt="Capa do álbum ${escapeHTML(album.title)}"></div><div><p class="detail-head__kind">Álbum · ${escapeHTML(album.year || '—')}</p><h1>${escapeHTML(album.title)}</h1><p class="detail-head__artist">por <a href="artist.html?id=${encodeURIComponent(album.artistId)}">${escapeHTML(album.artist)}</a></p><div class="detail-head__meta"><span class="pill pill--accent">${escapeHTML(album.genre || 'Sem gênero')}</span><span class="pill">${escapeHTML(album.year || '—')}</span><span class="pill">${tracks.length} faixas</span></div><div class="detail-head__stats"><div class="detail-head__stat"><strong id="stat-rating">${Number(album.rating || 0).toFixed(1)}</strong>nota média</div><div class="detail-head__stat"><strong id="stat-ratings">${Number(album.ratingsCount || 0).toLocaleString('pt-BR')}</strong>avaliações</div><div class="detail-head__stat"><strong id="review-count">${reviews.length}</strong>resenhas</div></div><div class="detail-head__actions">${loggedIn ? '<div class="rate-box"><span class="rate-box__label" id="rate-label">Avaliar:</span><span id="header-rating-input"></span><button class="btn btn--ghost btn--sm" id="clear-rating" type="button">Remover nota</button></div><button class="btn btn--ghost" id="fav-btn" type="button"></button><button class="btn btn--subtle" id="listen-btn" type="button">Registrar escuta</button><button class="btn btn--subtle" id="add-list-btn" type="button">Adicionar a uma lista</button>' : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('album.html?id=' + album.id)}">Entre para avaliar</a>`}</div></div>`;
+    document.getElementById('page-title').textContent = `${album.title} no Jukeboxd`;
+    document.title = `${album.title} no Jukeboxd`;
+    page.innerHTML = `<div class="detail-head__cover"><img src="${escapeHTML(album.cover)}" alt="Capa do álbum ${escapeHTML(album.title)}"></div><div><p class="detail-head__kind">Álbum${album.year ? ` de ${escapeHTML(album.year)}` : ''}</p><h1>${escapeHTML(album.title)}</h1><p class="detail-head__artist">por <a href="artist.html?id=${encodeURIComponent(album.artistId)}">${escapeHTML(album.artist)}</a></p><div class="detail-head__meta">${album.genre ? `<a class="pill pill--accent" href="search.html?type=albums&genre=${encodeURIComponent(album.genre)}" title="Ver mais álbuns de ${escapeHTML(album.genre)}">${escapeHTML(album.genre)}</a>` : '<span class="pill pill--accent">Sem gênero</span>'}${album.year ? `<a class="pill" href="search.html?type=albums&year=${encodeURIComponent(album.year)}" title="Ver mais álbuns de ${escapeHTML(album.year)}">${escapeHTML(album.year)}</a>` : ''}<span class="pill">${plural(tracks.length, 'faixa')}</span></div><div class="detail-head__stats"><div class="detail-head__stat" id="stat-rating-box"></div><div class="detail-head__stat" id="stat-ratings-box"></div><div class="detail-head__stat" id="stat-reviews-box"></div></div><div class="detail-head__actions">${loggedIn ? '<div class="rate-box"><span class="rate-box__label" id="rate-label">Avaliar:</span><span id="header-rating-input"></span><button class="btn btn--ghost btn--sm" id="clear-rating" type="button" hidden>Remover nota</button></div><button class="btn btn--ghost" id="fav-btn" type="button"></button><button class="btn btn--subtle" id="listen-btn" type="button">Registrar escuta</button><button class="btn btn--subtle" id="add-list-btn" type="button">Adicionar a uma lista</button>' : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('album.html?id=' + album.id)}">Entre para avaliar</a>`}</div></div>`;
 
+    const statHTML = (value, label) => `<strong>${escapeHTML(value)}</strong>${escapeHTML(label)}`;
+    function paintStats(data) {
+      const count = Number(data.ratingsCount || 0);
+      document.getElementById('stat-rating-box').innerHTML = count > 0 ? statHTML(Number(data.rating || 0).toFixed(1), 'nota média') : statHTML('—', 'sem notas ainda');
+      document.getElementById('stat-ratings-box').innerHTML = statHTML(count.toLocaleString('pt-BR'), count === 1 ? 'avaliação' : 'avaliações');
+    }
+    paintStats(album);
     async function refreshStats() {
       try {
-        const { data } = await Api.album(album.id);
-        document.getElementById('stat-rating').textContent = Number(data.rating || 0).toFixed(1);
-        document.getElementById('stat-ratings').textContent = Number(data.ratingsCount || 0).toLocaleString('pt-BR');
+        paintStats((await Api.album(album.id)).data);
       } catch (_) { /* as notas já foram salvas; o resumo atualiza no próximo carregamento */ }
     }
 
     if (loggedIn) {
+      const clearButton = document.getElementById('clear-rating');
+      const syncClear = syncClearButton = value => { clearButton.hidden = !(Number(value) > 0); };
+      syncClear(album.userRating);
       headerRating = buildRatingInput(document.getElementById('header-rating-input'), Number(album.userRating || 0) / 2, async value => {
-        try { await Api.rateAlbum(album.id, value); onHeaderRated(value); showToast(`Avaliação salva: ${String(value).replace('.', ',')} de 5.`); refreshStats(); }
+        try { await Api.rateAlbum(album.id, value); onHeaderRated(value); syncClear(value); showToast(`Avaliação salva: ${String(value).replace('.', ',')} de 5.`); refreshStats(); }
         catch (error) { showToast(errorMessage(error, 'Não foi possível salvar a nota.'), 'error'); }
       }, 'Sua nota para este álbum');
       document.getElementById('clear-rating').addEventListener('click', async event => {
         const button = event.currentTarget;
         button.disabled = true;
-        try { await Api.removeRating(album.id); headerRating.setValue(0); onHeaderRated(0); showToast('Nota removida.'); refreshStats(); }
+        try { await Api.removeRating(album.id); headerRating.setValue(0); onHeaderRated(0); syncClear(0); showToast('Nota removida.'); refreshStats(); }
         catch (error) { showToast(errorMessage(error), 'error'); }
         finally { button.disabled = false; }
       });
@@ -49,11 +58,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
 
       document.getElementById('listen-btn').addEventListener('click', async event => {
-        const button = event.currentTarget;
-        setBusy(button, true, 'Registrando…');
-        try { await Api.logListen(album.id, new Date().toISOString().slice(0, 10)); showToast('Escuta registrada no seu diário.'); }
-        catch (error) { showToast(errorMessage(error), 'error'); }
-        finally { setBusy(button, false); }
+        const stars = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map(v => [String(v), `${String(v).replace('.', ',')} ${v === 1 ? 'estrela' : 'estrelas'}`]);
+        const saved = await openDialog({
+          title: 'Registrar escuta',
+          description: album.title,
+          submitLabel: 'Registrar',
+          fields: [{ name: 'rating', label: 'Nota (opcional)', type: 'select', value: '', hint: 'Se escolher uma nota, ela também vale como sua avaliação do álbum.', options: [['', 'Sem nota'], ...stars] }],
+          onSubmit: values => Api.logListen(album.id, new Date().toISOString().slice(0, 10), undefined, values.rating ? Number(values.rating) : undefined).then(() => values),
+        });
+        if (!saved) return;
+        if (saved.rating) { const value = Number(saved.rating); headerRating.setValue(value); onHeaderRated(value); syncClear(value); refreshStats(); }
+        showToast(saved.rating ? 'Escuta e nota registradas.' : 'Escuta registrada no seu diário.');
       });
 
       document.getElementById('add-list-btn').addEventListener('click', async event => {
@@ -87,16 +102,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /* ---- resenhas -------------------------------------------------------- */
     const reviewsEl = document.getElementById('reviews-list');
-    const countEl = document.getElementById('review-count');
+    const countEl = document.getElementById('stat-reviews-box');
     function renderReviews() {
-      countEl.textContent = reviews.length;
+      countEl.innerHTML = statHTML(reviews.length, reviews.length === 1 ? 'resenha' : 'resenhas');
       reviewsEl.innerHTML = reviews.length ? reviews.map(review => {
         const name = escapeHTML(review.user?.name || 'Usuário');
         const mine = loggedIn && review.userId === me.id;
-        return `<article class="review" id="review-${escapeHTML(review.id)}" data-review="${escapeHTML(review.id)}"><div class="review__avatar"><img src="${escapeHTML(review.user?.avatar || '')}" alt=""></div><div><div class="review__head"><strong>${name}</strong>${review.rating ? renderStars(Number(review.rating)) : ''}<time datetime="${escapeHTML(review.date)}">${new Date(review.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(review.body)}</p><div class="review__footer">${loggedIn
-          ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review aria-pressed="${Boolean(review.liked)}" aria-label="Curtir resenha de ${name}: ${Number(review.likesCount || 0)} curtidas"><span aria-hidden="true">${icon('heart', { filled: review.liked })} ${Number(review.likesCount || 0)}</span></button><button class="btn btn--ghost btn--sm" type="button" data-toggle-comments aria-expanded="false" aria-controls="comments-${escapeHTML(review.id)}">Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</button>${mine ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-review>Editar<span class="sr-only"> sua resenha</span></button><button class="btn btn--ghost btn--sm" type="button" data-delete-review>Excluir<span class="sr-only"> sua resenha</span></button>` : ''}`
-          : `<span>${Number(review.likesCount || 0)} curtidas · ${Number(review.commentsCount || 0)} comentários</span>`}</div><div id="comments-${escapeHTML(review.id)}" data-comments-for="${escapeHTML(review.id)}" hidden></div></div></article>`;
+        return `<article class="review" id="review-${escapeHTML(review.id)}" data-review="${escapeHTML(review.id)}"><div class="review__avatar">${userLink(review.user, avatarHTML(review.user, 44))}</div><div><div class="review__head">${userLink(review.user)}${review.rating ? renderStars(Number(review.rating)) : ''}<time datetime="${escapeHTML(review.date)}">${new Date(review.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(review.body)}</p><div class="review__footer">${loggedIn
+          ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review aria-pressed="${Boolean(review.liked)}" aria-label="Curtir resenha de ${name}: ${plural(review.likesCount || 0, 'curtida')}"><span aria-hidden="true">${icon('heart', { filled: review.liked })}</span></button>${likersButtonHTML('review', review.id, review.likesCount)}<button class="btn btn--ghost btn--sm" type="button" data-toggle-comments aria-expanded="false" aria-controls="comments-${escapeHTML(review.id)}"><span>Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</span></button>${mine ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-review>Editar<span class="sr-only"> sua resenha</span></button><button class="btn btn--ghost btn--sm" type="button" data-delete-review>Excluir<span class="sr-only"> sua resenha</span></button>` : ''}`
+          : `${likersButtonHTML('review', review.id, review.likesCount) || `<span>${plural(0, 'curtida')}</span>`}<span>, ${plural(review.commentsCount || 0, 'comentário')}</span>`}</div><div id="comments-${escapeHTML(review.id)}" data-comments-for="${escapeHTML(review.id)}" hidden></div></div></article>`;
       }).join('') : '<p style="color:var(--text-muted);padding:20px 0">Ainda não há resenhas para este álbum.</p>';
+      // vindo do feed (#review-id): rola até a resenha e destaca
+      if (location.hash.startsWith('#review-')) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ block: 'center' });
     }
     async function reloadReviews() {
       reviews = (await Api.reviews(album.id)).data;
@@ -117,8 +134,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           const { data } = liked ? await Api.unlikeReview(reviewId) : await Api.likeReview(reviewId);
           review.liked = data.liked; review.likesCount = data.likesCount;
           button.setAttribute('aria-pressed', String(data.liked));
-          button.setAttribute('aria-label', `Curtir resenha de ${review.user?.name || 'Usuário'}: ${data.likesCount} curtidas`);
-          button.firstElementChild.innerHTML = `${icon('heart', { filled: data.liked })} ${Number(data.likesCount)}`;
+          button.setAttribute('aria-label', `Curtir resenha de ${review.user?.name || 'Usuário'}: ${plural(data.likesCount, 'curtida')}`);
+          button.firstElementChild.innerHTML = icon('heart', { filled: data.liked });
+          updateLikersButton(button, 'review', reviewId, data.likesCount);
         } catch (error) { showToast(errorMessage(error), 'error'); }
         finally { button.disabled = false; }
       } else if (event.target.closest('[data-toggle-comments]')) {
@@ -175,6 +193,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
           await Api.rateAlbum(album.id, pendingRating);
           headerRating?.setValue(pendingRating);
+          syncClearButton(pendingRating);
           await Api.createReview(album.id, bodyInput.value.trim());
           bodyInput.value = '';
           await reloadReviews();
@@ -186,9 +205,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     }
 
+    if (loggedIn) {
+      Api.albumFriends(album.id).then(({ data }) => {
+        if (!data.length) return;
+        document.getElementById('friends-list').innerHTML = data.map(({ user, rating }) => `<li><a href="${profileHref(user)}" aria-label="Perfil de ${escapeHTML(user.name)}">${avatarHTML(user, 42)}</a><div class="who">${userLink(user, escapeHTML(user.name))}<span>${renderStars(rating)}</span></div></li>`).join('');
+        document.getElementById('friends-card').hidden = false;
+      }).catch(() => { /* o bloco é opcional: sem ele a página segue igual */ });
+    }
     document.getElementById('side-artist-name').textContent = album.artist;
     document.getElementById('more-from-artist').innerHTML = (related.moreFromArtist || []).map(a => `<a href="album.html?id=${encodeURIComponent(a.id)}" class="cover" title="${escapeHTML(a.title)}"><img src="${escapeHTML(a.cover)}" alt="${escapeHTML(a.title)}"></a>`).join('') || '<p style="color:var(--text-muted);font-size:.85rem">Sem outros álbuns cadastrados.</p>';
-    document.getElementById('also-heard').innerHTML = (related.sameGenre || []).slice(0, 4).map(a => `<li><a class="cover" href="album.html?id=${encodeURIComponent(a.id)}" style="width:42px;height:42px"><img src="${escapeHTML(a.cover)}" alt=""></a><div class="who">${escapeHTML(a.title)}<span>${escapeHTML(a.artist)}</span></div></li>`).join('');
   } catch (error) {
     page.innerHTML = `<div role="alert"><p>${escapeHTML(error.status === 404 ? 'Álbum não encontrado.' : errorMessage(error, 'Não foi possível carregar o álbum.'))}</p><a href="search.html">Voltar à busca</a></div>`;
   }

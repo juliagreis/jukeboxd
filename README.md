@@ -20,9 +20,9 @@ Depois abra `http://localhost:4000`. O próprio Phoenix serve o front-end e a AP
 
 ## Estrutura do projeto
 
-- `backend/` — API JSON em Phoenix, banco PostgreSQL/Ecto, migrações, seeds e testes ExUnit.
-- `html/`, `css/`, `js/`, `images/` — arquivos editáveis do front-end.
-- `backend/priv/static/` — cópia servida pelo Phoenix. Sempre que alterar `html/`, `css/`, `js/` ou `images/`, sincronize a partir da raiz:
+- `backend/`: API JSON em Phoenix, banco PostgreSQL/Ecto, migrações, seeds e testes ExUnit.
+- `html/`, `css/`, `js/`, `images/`: arquivos editáveis do front-end.
+- `backend/priv/static/`: cópia servida pelo Phoenix. Sempre que alterar `html/`, `css/`, `js/` ou `images/`, sincronize a partir da raiz:
 
 ```sh
 # macOS / Linux
@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1
 powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1 -Check
 ```
 
-- [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) — resumo das funcionalidades implementadas e próximos passos.
+- [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md): resumo das funcionalidades implementadas e próximos passos.
 
 ## Testes e verificações
 
