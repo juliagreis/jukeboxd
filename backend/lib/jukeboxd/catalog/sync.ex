@@ -42,7 +42,7 @@ defmodule Jukeboxd.Catalog.Sync do
   defp missing_cover_ids(albums) do
     albums
     |> Task.async_stream(&{&1.id, safe_cover_exists(&1.mbid)},
-      max_concurrency: 8,
+      max_concurrency: 3,
       timeout: 5_000,
       on_timeout: :kill_task
     )

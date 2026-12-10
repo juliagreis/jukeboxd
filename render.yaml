@@ -20,7 +20,7 @@ services:
       - key: SECRET_KEY_BASE
         generateValue: true
       - key: POOL_SIZE
-        value: "5"
+        value: "10"
       # O MusicBrainz pede um contato no User-Agent; a página do projeto serve.
       - key: MUSICBRAINZ_CONTACT
         value: https://github.com/juliagreis/jukeboxd
