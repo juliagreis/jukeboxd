@@ -154,6 +154,13 @@ defmodule Jukeboxd.Lists do
 
   def update(_list, _user, _attrs), do: {:error, :forbidden}
 
+  @doc "Define (ou remove, com nil) a capa da lista; só o dono."
+  def set_cover(%List{user_id: id} = list, user, cover_url) when id == user.id do
+    list |> Changeset.change(cover_url: cover_url) |> Repo.update()
+  end
+
+  def set_cover(_list, _user, _cover_url), do: {:error, :forbidden}
+
   def delete(%List{user_id: id} = list, user) when id == user.id do
     Repo.transaction(fn ->
       Repo.delete!(list)
@@ -297,6 +304,17 @@ defmodule Jukeboxd.Lists do
     end)
     |> to_ok()
   end
+
+  def likers(%List{id: list_id}),
+    do:
+      Repo.all(
+        from(x in ListLike,
+          join: u in assoc(x, :user),
+          where: x.list_id == ^list_id,
+          order_by: [desc: x.inserted_at],
+          select: u
+        )
+      )
 
   def follow(list, user) do
     Repo.insert(%ListFollow{list_id: list.id, user_id: user.id}, on_conflict: :nothing)

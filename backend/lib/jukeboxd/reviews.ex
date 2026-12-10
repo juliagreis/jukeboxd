@@ -465,11 +465,37 @@ defmodule Jukeboxd.Reviews do
     end
   end
 
+  @doc "Em lote, para o feed: `%{review_id => %{album_id, likes_count, comments_count, liked}}` (sem apagadas)."
+  def feed_stats([], _viewer_id), do: %{}
+
+  def feed_stats(ids, viewer_id) do
+    from(r in Review,
+      where: r.id in ^ids and is_nil(r.deleted_at),
+      select:
+        {r.id,
+         %{
+           album_id: r.album_id,
+           likes_count: fragment("(SELECT count(*) FROM review_likes WHERE review_id = ?)", r.id),
+           comments_count:
+             fragment("(SELECT count(*) FROM review_comments WHERE review_id = ?)", r.id),
+           liked:
+             fragment(
+               "EXISTS (SELECT 1 FROM review_likes WHERE review_id = ? AND user_id = ?)",
+               r.id,
+               type(^viewer_id, :binary_id)
+             )
+         }}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
   ## Curtidas
 
   def like_review(%User{} = user, review_id) do
     with {:ok, review} <- fetch_review(review_id) do
       Repo.insert(%ReviewLike{review_id: review.id, user_id: user.id}, on_conflict: :nothing)
+      Social.notify("review_like", user.id, review.user_id, review.id)
       {:ok, %{liked: true, likesCount: count_likes(review.id)}}
     end
   end
@@ -481,6 +507,21 @@ defmodule Jukeboxd.Reviews do
       )
 
       {:ok, %{liked: false, likesCount: count_likes(review.id)}}
+    end
+  end
+
+  @doc "Quem curtiu a resenha, do mais recente ao mais antigo."
+  def likers(review_id) do
+    with {:ok, review} <- fetch_review(review_id) do
+      {:ok,
+       Repo.all(
+         from(l in ReviewLike,
+           join: u in assoc(l, :user),
+           where: l.review_id == ^review.id,
+           order_by: [desc: l.inserted_at],
+           select: u
+         )
+       )}
     end
   end
 
@@ -515,6 +556,7 @@ defmodule Jukeboxd.Reviews do
            %ReviewComment{review_id: review.id, user_id: user.id}
            |> comment_changeset(attrs)
            |> Repo.insert() do
+      Social.notify("review_comment", user.id, review.user_id, review.id)
       {:ok, %{comment: comment, user: user}}
     end
   end

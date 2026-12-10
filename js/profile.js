@@ -1,4 +1,4 @@
-/* Perfis públicos e próprio perfil — dados reais da API (diário, resenhas de álbuns e
+/* Perfis públicos e próprio perfil com dados reais da API (diário, resenhas de álbuns e
    faixas, favoritos, listas, seguidores/seguindo, edição de perfil e avatar). */
 document.addEventListener('DOMContentLoaded', async () => {
   const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -9,7 +9,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const me = Session.user;
   const handle = params.get('handle') || (params.get('id') ? '' : me?.handle);
   if (!handle) {
-    head.innerHTML = `<p role="alert">Perfil não encontrado. ${me ? '' : '<a href="login.html?next=profile.html">Entre</a> para ver o seu perfil ou '}<a href="index.html">volte ao início</a>.</p>`;
+    if (me) {
+      head.innerHTML = '<p role="alert">Perfil não encontrado. <a href="index.html">Volte ao início</a>.</p>';
+    } else {
+      head.innerHTML = loginGateHTML('profile.html', 'Entre para ver seu perfil, sua estante e quem você segue.');
+      document.querySelectorAll('.tabs, [role="tabpanel"]').forEach(el => { el.hidden = true; });
+    }
     return;
   }
   setupTabs(document.querySelector('.tabs[role="tablist"]'));
@@ -27,16 +32,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     ]);
     const rows = result => (result.ok ? result.value.data : []);
     const isMe = Boolean(me && me.id === user.id);
-    document.getElementById('page-title').textContent = `${user.name} — Jukeboxd`;
-    document.title = `${user.name} — Jukeboxd`;
+    document.getElementById('page-title').textContent = `${user.name} no Jukeboxd`;
+    document.title = `${user.name} no Jukeboxd`;
     const counts = user.counts || {};
     const followersTotal = counts.followers ?? rows(followers).length;
 
-    head.innerHTML = `<div class="profile-head__avatar"><img id="profile-avatar" src="${escapeHTML(user.avatar || '')}" alt="Foto de perfil de ${escapeHTML(user.name)}"></div>
-      <div><h1>${escapeHTML(user.name)}</h1><p class="profile-head__handle">${escapeHTML(user.handle)} · membro desde ${escapeHTML(user.joined || '')}</p>${user.bio ? `<p class="profile-head__bio">${escapeHTML(user.bio)}</p>` : ''}
-        <ul class="profile-head__stats" aria-label="Resumo do perfil"><li><strong>${counts.diary ?? rows(diary).length}</strong> escutas</li><li><strong>${rows(lists).length}</strong> listas</li><li><strong id="follower-count">${followersTotal}</strong> seguidores</li><li><strong>${counts.following ?? rows(following).length}</strong> seguindo</li></ul></div>
+    head.innerHTML = `<div class="profile-head__avatar" id="profile-avatar" role="img" aria-label="Foto de perfil de ${escapeHTML(user.name)}">${avatarHTML(user, 104)}</div>
+      <div><h1>${escapeHTML(user.name)}</h1><p class="profile-head__handle">${escapeHTML(user.handle)}, no Jukeboxd desde ${escapeHTML(user.joined || '')}</p>${user.bio ? `<p class="profile-head__bio">${escapeHTML(user.bio)}</p>` : ''}
+        <ul class="profile-head__stats" aria-label="Resumo do perfil"><li id="ratings-stat"><strong>…</strong> avaliações</li><li>${countHTML(counts.diary ?? rows(diary).length, 'escuta')}</li><li>${countHTML(rows(lists).length, 'lista')}</li><li><button class="stat-btn" type="button" id="open-followers" data-count="${followersTotal}">${countHTML(followersTotal, 'seguidor')}</button></li><li><button class="stat-btn" type="button" id="open-following" data-count="${counts.following ?? rows(following).length}">${countHTML(counts.following ?? rows(following).length, 'seguindo', 'seguindo')}</button></li></ul></div>
       <div class="profile-head__actions">${isMe
-        ? '<button class="btn btn--ghost" id="edit-profile" type="button">Editar perfil</button> <button class="btn btn--ghost" id="avatar-btn" type="button">Trocar avatar</button><input id="avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Escolher imagem de avatar"> <a class="btn btn--ghost" href="stats.html">Ver estatísticas</a><p class="field__error" id="avatar-error" role="alert"></p><p class="field__hint">PNG, JPEG ou WebP, até 2 MB.</p>'
+        ? '<button class="btn btn--ghost" id="edit-profile" type="button">Editar perfil</button> <button class="btn btn--ghost" id="avatar-btn" type="button">Trocar avatar</button><input id="avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Escolher imagem de avatar"> <a class="btn btn--ghost" href="stats.html">Ver estatísticas</a><p class="field__error" id="avatar-error" role="alert"></p><p class="field__hint" id="avatar-hint" hidden>PNG, JPEG ou WebP, até 2 MB.</p>'
         : me ? `<button class="btn ${user.following ? 'btn--ghost' : 'btn--primary'}" id="follow-btn" type="button" aria-pressed="${Boolean(user.following)}">${user.following ? 'Seguindo' : 'Seguir'}</button>`
           : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('profile.html?handle=' + user.handle.replace(/^@/, ''))}">Entrar para seguir</a>`}</div>`;
 
@@ -50,23 +55,44 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? `<a href="album.html?id=${encodeURIComponent(scAlbum.id)}" title="${escapeHTML(scAlbum.title)}" style="display:block;width:100%;height:100%"><img src="${escapeHTML(scCover)}" alt="${escapeHTML('Capa de ' + scAlbum.title)}" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></a>`
       : `<img src="images/cover-placeholder.svg" alt="Sem álbum em destaque">`;
     const scInfo = scAlbum
-      ? `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><div class="profile-showcase__title"><a href="album.html?id=${encodeURIComponent(scAlbum.id)}">${escapeHTML(scAlbum.title)}</a></div><p class="profile-showcase__artist">${escapeHTML(scAlbum.artist)}${scAlbum.year ? ` · ${escapeHTML(scAlbum.year)}` : ''}</p>`
+      ? `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><div class="profile-showcase__title"><a href="album.html?id=${encodeURIComponent(scAlbum.id)}">${escapeHTML(scAlbum.title)}</a></div><p class="profile-showcase__artist">${artistLink(scAlbum.artist, scAlbum.artistId)}${scAlbum.year ? `, ${escapeHTML(scAlbum.year)}` : ''}</p>`
       : `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><p class="profile-showcase__empty">Nenhum álbum nesta categoria ainda.</p>`;
     showcaseEl.innerHTML = `<div class="hero__disc profile-showcase__disc"><div class="disc"><div class="disc-label">${escapeHTML(showcase.label)}</div></div><div class="hero__sleeve">${scSleeve}</div></div><div class="profile-showcase__info">${scInfo}</div>`;
 
-    const connections = document.createElement('section');
-    connections.className = 'profile-connections';
-    connections.setAttribute('aria-label', 'Seguidores e seguindo');
-    connections.innerHTML = `<details><summary>Seguidores (${rows(followers).length})</summary>${peopleList(followers)}</details><details><summary>Seguindo (${rows(following).length})</summary>${peopleList(following)}</details>`;
-    head.insertAdjacentElement('afterend', showcaseEl);
-    showcaseEl.insertAdjacentElement('afterend', connections);
+    // Com o modo padrão (último avaliado) a Estante já mostra isso; o bloco só aparece com outro destaque.
+    if (showcase.mode !== 'latest_rated') head.insertAdjacentElement('afterend', showcaseEl);
 
-    /* ---- vitrine de avaliações (capas de LP com ordenação e filtros) ------- */
-    setupRatingsShowcase(handle, ratingsRes);
+    /* ---- compatibilidade (só no perfil de outra pessoa, logado) ------------ */
+    if (me && !isMe) {
+      Api.compatibility(handle).then(({ data }) => {
+        const box = document.createElement('section');
+        box.className = 'profile-compat';
+        box.setAttribute('aria-label', 'Compatibilidade musical');
+        box.innerHTML = data.score == null
+          ? '<p>Poucos álbuns em comum para comparar.</p>'
+          : `<p><strong>Compatibilidade: ${Number(data.score)}%</strong> <span>${plural(data.common, 'álbum em comum', 'álbuns em comum')}</span></p>${data.shared?.length ? `<div class="profile-compat__covers">${data.shared.slice(0, 6).map(coverLink).join('')}</div>` : ''}`;
+        (showcaseEl.isConnected ? showcaseEl : head).insertAdjacentElement('afterend', box);
+      }).catch(() => {});
+    }
+
+    /* ---- seguidores / seguindo no diálogo de pessoas (main.js) ---------------- */
+    const openPeople = (opener, title, result) => openPeopleDialog(title, () => (result.ok ? Promise.resolve(result.value) : Promise.reject(result.error)), {
+      opener,
+      onToggle: person => {
+        if (person.id === user.id) setFollowing(person.following);
+        if (isMe) setCount('open-following', Math.max(0, Number(document.getElementById('open-following').dataset.count) + (person.following ? 1 : -1)), 'seguindo', 'seguindo');
+      },
+    });
+    document.getElementById('open-followers').addEventListener('click', e => openPeople(e.currentTarget, 'Seguidores', followers));
+    document.getElementById('open-following').addEventListener('click', e => openPeople(e.currentTarget, 'Seguindo', following));
+
+    /* ---- estante ---------------------------------------------------------- */
+    const ratedTotal = await setupShelf(handle, ratingsRes);
+    document.getElementById('ratings-stat').innerHTML = ratedTotal == null ? '<strong>–</strong> avaliações' : countHTML(ratedTotal, 'avaliação', 'avaliações');
 
     const renderDiary = d => {
       const href = d.trackId ? `track.html?id=${encodeURIComponent(d.trackId)}` : `album.html?id=${encodeURIComponent(d.albumId)}`;
-      return `<a class="diary-row" href="${href}"><time datetime="${escapeHTML(d.date)}">${new Date(`${d.date}T12:00:00`).toLocaleDateString('pt-BR')}</time><span class="cover"><img src="${escapeHTML(d.album.cover)}" alt=""></span><span>${escapeHTML(d.track?.title || d.album.title)} <span style="color:var(--text-muted)">— ${escapeHTML(d.album.artist)}${d.track ? ` · ${escapeHTML(d.album.title)}` : ''}</span></span>${d.rating ? renderStars(Number(d.rating)) : ''}</a>`;
+      return `<a class="diary-row" href="${href}"><time datetime="${escapeHTML(d.date)}">${new Date(`${d.date}T12:00:00`).toLocaleDateString('pt-BR')}</time><span class="cover"><img src="${escapeHTML(d.album.cover)}" alt=""></span><span>${escapeHTML(d.track?.title || d.album.title)} <span style="color:var(--text-muted)">de ${escapeHTML(d.album.artist)}${d.track ? `, ${escapeHTML(d.album.title)}` : ''}</span></span>${d.rating ? renderStars(Number(d.rating)) : ''}</a>`;
     };
     fillPanel('diary-panel', diary, 'Nenhuma escuta registrada.', 'diário', renderDiary, page => Api.userDiary(handle, { page }));
     const renderReview = r => {
@@ -77,21 +103,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     fillPanel('reviews-panel', reviews, 'Nenhuma resenha publicada.', 'resenhas', renderReview, page => Api.userReviews(handle, { page }));
     fillPanel('favorites-panel', favorites, 'Nenhum álbum favoritado.', 'favoritos', albumTileHTML);
-    fillPanel('lists-panel', lists, 'Nenhuma lista criada.', 'listas', l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers"></div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta">${Number(l.itemsCount || 0)} álbuns · ${icon('heart')}<span class="sr-only">curtidas:</span> ${Number(l.likesCount || 0)}</div></a>`);
+    fillPanel('lists-panel', lists, 'Nenhuma lista criada.', 'listas', l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers">${listCoverHTML(l)}</div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta">${plural(l.itemsCount, 'álbum', 'álbuns')} ${icon('heart')}<span class="sr-only">curtidas:</span> ${Number(l.likesCount || 0)}</div></a>`);
 
     /* ---- seguir -------------------------------------------------------- */
+    function setFollowing(value) {
+      user.following = value;
+      counts.followers = Number(counts.followers ?? followersTotal) + (value ? 1 : -1);
+      setCount('open-followers', counts.followers, 'seguidor');
+      const button = document.getElementById('follow-btn');
+      if (!button) return;
+      button.textContent = value ? 'Seguindo' : 'Seguir';
+      button.setAttribute('aria-pressed', String(value));
+      button.classList.toggle('btn--primary', !value);
+      button.classList.toggle('btn--ghost', value);
+    }
     document.getElementById('follow-btn')?.addEventListener('click', async event => {
       const button = event.currentTarget;
       button.disabled = true;
       try {
         if (user.following) await Api.unfollowUser(user.handle); else await Api.followUser(user.handle);
-        user.following = !user.following;
-        counts.followers = Number(counts.followers ?? followersTotal) + (user.following ? 1 : -1);
-        document.getElementById('follower-count').textContent = counts.followers;
-        button.textContent = user.following ? 'Seguindo' : 'Seguir';
-        button.setAttribute('aria-pressed', String(user.following));
-        button.classList.toggle('btn--primary', !user.following);
-        button.classList.toggle('btn--ghost', user.following);
+        setFollowing(!user.following);
         showToast(user.following ? `Você segue ${user.name}.` : `Você deixou de seguir ${user.name}.`);
       } catch (error) { showToast(errorMessage(error), 'error'); } finally { button.disabled = false; }
     });
@@ -132,7 +163,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const avatarInput = document.getElementById('avatar-upload');
     const avatarError = document.getElementById('avatar-error');
     const avatarButton = document.getElementById('avatar-btn');
-    avatarButton?.addEventListener('click', () => avatarInput.click());
+    avatarButton?.addEventListener('click', () => { document.getElementById('avatar-hint').hidden = false; avatarInput.click(); });
     avatarInput?.addEventListener('change', async () => {
       const file = avatarInput.files?.[0];
       avatarInput.value = ''; // permite escolher o mesmo arquivo de novo depois de um erro
@@ -145,7 +176,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       setBusy(avatarButton, true, 'Enviando…');
       try {
         const { data } = await Api.uploadAvatar(file);
-        document.getElementById('profile-avatar').src = data.avatar;
+        document.getElementById('profile-avatar').innerHTML = avatarHTML({ ...user, avatar: data.avatar }, 104);
         document.querySelectorAll('.nav__avatar img').forEach(img => { img.src = data.avatar; });
         showToast('Avatar atualizado.');
       } catch (error) {
@@ -153,7 +184,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } finally { setBusy(avatarButton, false); avatarButton.focus(); }
     });
   } catch (error) {
-    head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Perfil não encontrado.' : errorMessage(error, 'Não foi possível carregar o perfil.'))}</p><p><a href="index.html">Voltar ao início</a>${error.status === 404 ? '' : ' · <button class="btn btn--ghost btn--sm" type="button" onclick="location.reload()">Tentar novamente</button>'}</p>`;
+    head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Perfil não encontrado.' : errorMessage(error, 'Não foi possível carregar o perfil.'))}</p><p><a href="index.html">Voltar ao início</a>${error.status === 404 ? '' : ' <button class="btn btn--ghost btn--sm" type="button" onclick="location.reload()">Tentar novamente</button>'}</p>`;
   }
 
   function fillPanel(id, result, emptyText, label, render, loadPage) {
@@ -193,131 +224,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  function peopleList(result) {
-    if (!result.ok) return `<p role="alert">${escapeHTML(errorMessage(result.error))}</p>`;
-    const people = result.value.data;
-    return people.length
-      ? `<ul>${people.map(person => `<li><a href="profile.html?handle=${encodeURIComponent(person.handle.replace(/^@/, ''))}">${escapeHTML(person.name)} <span>${escapeHTML(person.handle)}</span></a></li>`).join('')}</ul>`
-      : '<p>Ninguém por aqui ainda.</p>';
+  const coverLink = a => `<a href="album.html?id=${encodeURIComponent(a.id)}" title="${escapeHTML(a.title)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="${escapeHTML('Capa de ' + a.title)}" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></a>`;
+
+  /* Estante: capas dos álbuns avaliados; a nota aparece no hover/focus. */
+  async function setupShelf(handle, first) {
+    const panel = document.getElementById('ratings-panel');
+    if (!first.ok) { panel.innerHTML = `<p class="empty-state" role="alert">${escapeHTML(errorMessage(first.error))}</p>`; return null; }
+    let { data: albums, hasMore } = first.value;
+    for (let page = 2; hasMore && page <= 20; page++) { // shortcut: até 20 páginas (~480 álbuns), depois disso a estante fica parcial
+      const next = await Api.userRatings(handle, { page });
+      albums = albums.concat(next.data);
+      hasMore = next.hasMore;
+    }
+    if (!albums.length) { panel.innerHTML = '<p class="empty-state">Nenhuma avaliação ainda.</p>'; return 0; }
+    panel.innerHTML = '<div class="vitrine-bar"><span class="vitrine-count"></span><div class="vitrine-controls"><label>Agrupar por: <select id="shelf-group"><option value="rating">Nota</option><option value="year">Ano</option></select></label></div></div><div id="shelf"></div>';
+    panel.querySelector('.vitrine-count').textContent = plural(albums.length, 'álbum avaliado', 'álbuns avaliados');
+    const stars = v => `${String(v).replace('.', ',')} ${v === 1 ? 'estrela' : 'estrelas'}`;
+    const tile = a => `<a class="shelf-item" href="album.html?id=${encodeURIComponent(a.id)}" aria-label="${escapeHTML(`${a.title}, ${stars(Number(a.userRating))}`)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"><span class="shelf-item__stars" aria-hidden="true">${renderStars(Number(a.userRating))}</span></a>`;
+    const draw = () => {
+      const byRating = document.getElementById('shelf-group').value === 'rating';
+      const key = a => (byRating ? Number(a.userRating) : Number(a.year) || 0);
+      const groups = new Map();
+      albums.forEach(a => groups.set(key(a), [...(groups.get(key(a)) || []), a]));
+      document.getElementById('shelf').innerHTML = [...groups.keys()].sort((x, y) => y - x).map(k =>
+        `<section class="shelf-group"><h3>${escapeHTML(byRating ? stars(k) : k || 'Sem ano')}</h3><div class="shelf-grid">${groups.get(k).map(tile).join('')}</div></section>`).join('');
+    };
+    document.getElementById('shelf-group').addEventListener('change', draw);
+    draw();
+    return albums.length;
   }
 
-  function setupRatingsShowcase(targetHandle, initialResult) {
-    const panel = document.getElementById('ratings-panel');
-    if (!panel) return;
-    if (!initialResult.ok) {
-      panel.innerHTML = `<p class="empty-state" role="alert">${escapeHTML(errorMessage(initialResult.error))}</p>`;
-      return;
-    }
-
-    const state = { sort: 'recent', genre: '', minRating: '', page: 1 };
-    const genres = initialResult.value.genres || [];
-    const genreOptions = ['<option value="">Todos os gêneros</option>']
-      .concat(genres.map(g => `<option value="${escapeHTML(g)}">${escapeHTML(g)}</option>`))
-      .join('');
-
-    panel.innerHTML = `
-      <div class="vitrine-bar">
-        <span class="vitrine-count" id="vitrine-count" role="status"></span>
-        <div class="vitrine-controls">
-          <select id="vitrine-sort" aria-label="Ordenar avaliações">
-            <option value="recent">Mais recentes</option>
-            <option value="rating_desc">Maior nota</option>
-            <option value="rating_asc">Menor nota</option>
-            <option value="title">Ordem alfabética (A–Z)</option>
-            <option value="year">Ano do álbum</option>
-          </select>
-          <select id="vitrine-genre" aria-label="Filtrar por gênero">${genreOptions}</select>
-          <select id="vitrine-min" aria-label="Filtrar por nota mínima">
-            <option value="">Todas as notas</option>
-            <option value="5">5 estrelas</option>
-            <option value="4">4+ estrelas</option>
-            <option value="3">3+ estrelas</option>
-          </select>
-        </div>
-      </div>
-      <div class="lp-grid" id="vitrine-grid"></div>
-      <div id="vitrine-more-wrap" style="margin-top:24px;text-align:center"></div>`;
-
-    const countEl = document.getElementById('vitrine-count');
-    const gridEl = document.getElementById('vitrine-grid');
-    const moreWrap = document.getElementById('vitrine-more-wrap');
-    const sortEl = document.getElementById('vitrine-sort');
-    const genreEl = document.getElementById('vitrine-genre');
-    const minEl = document.getElementById('vitrine-min');
-
-    const renderLP = a => {
-      const cover = a.cover || 'images/cover-placeholder.svg';
-      const favBadge = a.favorited ? `<span title="Favorito">${icon('heart', { filled: true })}</span>` : '';
-      const revBadge = a.reviewed ? '<span class="lp-badge-muted" title="Com resenha">resenha</span>' : '';
-      return `<a class="lp-card" href="album.html?id=${encodeURIComponent(a.id)}">
-        <div class="lp-stage">
-          <div class="lp-disc" aria-hidden="true"></div>
-          <div class="lp-sleeve"><img src="${escapeHTML(cover)}" alt="${escapeHTML('Capa de ' + a.title)}" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></div>
-        </div>
-        <div class="lp-meta">
-          <span class="lp-title">${escapeHTML(a.title)}</span>
-          <span class="lp-artist">${escapeHTML(a.artist)}${a.year ? ` · ${escapeHTML(a.year)}` : ''}</span>
-          <div class="lp-foot">${renderStars(Number(a.userRating || 0))}<span class="lp-badges">${favBadge}${revBadge}</span></div>
-        </div>
-      </a>`;
-    };
-
-    const renderResponse = (payload, append = false) => {
-      const total = Number(payload.total || 0);
-      countEl.textContent = total === 1 ? '1 álbum avaliado' : `${total} álbuns avaliados`;
-      const items = payload.data || [];
-      if (!append) {
-        gridEl.innerHTML = items.length
-          ? items.map(renderLP).join('')
-          : '<p class="empty-state" style="grid-column:1/-1">Nenhuma avaliação encontrada com esses filtros.</p>';
-      } else {
-        gridEl.insertAdjacentHTML('beforeend', items.map(renderLP).join(''));
-      }
-      moreWrap.innerHTML = '';
-      if (payload.hasMore) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn--ghost';
-        btn.textContent = 'Carregar mais';
-        btn.addEventListener('click', async () => {
-          setBusy(btn, true, 'Carregando…');
-          try {
-            state.page += 1;
-            const next = await Api.userRatings(targetHandle, queryParams());
-            renderResponse(next, true);
-          } catch (error) {
-            state.page -= 1;
-            setBusy(btn, false);
-            showToast(errorMessage(error, 'Não foi possível carregar mais.'), 'error');
-          }
-        });
-        moreWrap.appendChild(btn);
-      }
-    };
-
-    const queryParams = () => {
-      const q = { sort: state.sort, page: state.page };
-      if (state.genre) q.genre = state.genre;
-      if (state.minRating) q.minRating = state.minRating;
-      return q;
-    };
-
-    const reload = async () => {
-      state.page = 1;
-      gridEl.innerHTML = '<p class="empty-state" style="grid-column:1/-1" role="status">Carregando avaliações…</p>';
-      moreWrap.innerHTML = '';
-      try {
-        const res = await Api.userRatings(targetHandle, queryParams());
-        renderResponse(res, false);
-      } catch (error) {
-        gridEl.innerHTML = `<p class="empty-state" style="grid-column:1/-1" role="alert">${escapeHTML(errorMessage(error))}</p>`;
-      }
-    };
-
-    sortEl.addEventListener('change', () => { state.sort = sortEl.value; reload(); });
-    genreEl.addEventListener('change', () => { state.genre = genreEl.value; reload(); });
-    minEl.addEventListener('change', () => { state.minRating = minEl.value; reload(); });
-
-    renderResponse(initialResult.value, false);
+  // "3 escutas" com o número em destaque; o botão de seguidores/seguindo repinta pelo mesmo caminho.
+  function countHTML(n, singular, pluralForm) {
+    return `<strong>${Number(n).toLocaleString('pt-BR')}</strong> ${plural(n, singular, pluralForm).replace(/^\S+ /, '')}`;
+  }
+  function setCount(id, n, singular, pluralForm) {
+    const el = document.getElementById(id);
+    el.dataset.count = n;
+    el.innerHTML = countHTML(n, singular, pluralForm);
   }
 });

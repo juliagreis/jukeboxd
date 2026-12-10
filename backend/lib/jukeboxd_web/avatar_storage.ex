@@ -29,6 +29,7 @@ defmodule JukeboxdWeb.AvatarStorage do
       {:ok, @upload_prefix <> id <> "." <> extension}
     else
       {:ok, %{size: _too_large}} -> {:error, :avatar_too_large}
+      {:error, :invalid_avatar} -> {:error, :invalid_avatar}
       {:error, :enoent} -> {:error, :invalid_avatar}
       {:error, reason} when is_atom(reason) -> {:error, {:storage, reason}}
       {:error, _reason} -> {:error, :invalid_avatar}

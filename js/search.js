@@ -1,4 +1,4 @@
-/* Jukeboxd — busca integrada com catálogo persistido. */
+/* Jukeboxd: busca integrada com catálogo persistido. */
 document.addEventListener('DOMContentLoaded', () => {
   const resultsEl = document.getElementById('results');
   const input = document.getElementById('search-input');
@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const sortChipsEl = document.getElementById('sort-chips');
   const genreGroup = document.getElementById('genre-filter-group');
   const validTabs = ['albums', 'songs', 'artists', 'users', 'lists'];
-  const state = { tab: validTabs.includes(qs('type')) ? qs('type') : 'albums', query: qs('q') || '', genre: '', sort: 'relevance', page: 1 };
+  const state = { tab: validTabs.includes(qs('type')) ? qs('type') : 'albums', query: qs('q') || '', genre: qs('genre') || '', year: /^\d{4}$/.test(qs('year') || '') ? qs('year') : '', sort: 'relevance', page: 1 };
   if (state.query) input.value = state.query;
   const tablist = document.querySelector('.search-tabs[role="tablist"]');
   resultsEl.setAttribute('aria-live', 'polite');
@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let requestId = 0;
 
   const sortOptions = {
-    albums: [['relevance', 'Título'], ['rating', 'Melhor avaliados'], ['year', 'Mais recentes']],
+    albums: [['relevance', 'Relevância'], ['rating', 'Mais bem avaliados'], ['year', 'Mais recentes']],
     songs: [['relevance', 'Título'], ['duration', 'Duração']],
     artists: [['relevance', 'Nome'], ['year', 'Mais recentes']],
     users: [['relevance', 'Nome'], ['recent', 'Novos perfis']],
@@ -25,6 +25,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateFilters() {
     genreGroup.hidden = state.tab !== 'albums';
+    const yearGroup = document.getElementById('year-filter-group');
+    yearGroup.hidden = state.tab !== 'albums' || !state.year;
+    document.getElementById('year-chips').innerHTML = `<button class="chip is-on" data-year type="button" aria-pressed="true" aria-label="Remover filtro do ano ${state.year}">Ano ${state.year}</button>`;
     const options = sortOptions[state.tab] || sortOptions.albums;
     if (!options.some(([value]) => value === state.sort)) state.sort = options[0][0];
     sortChipsEl.innerHTML = options.map(([value, label]) => `<button class="chip ${state.sort === value ? 'is-on' : ''}" data-sort="${value}" type="button" aria-pressed="${state.sort === value}">${label}</button>`).join('');
@@ -49,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
     genreChipsEl.querySelectorAll('.chip').forEach(c => { const on = c.dataset.genre === state.genre; c.classList.toggle('is-on', on); c.setAttribute('aria-pressed', String(on)); });
     render();
   });
+  document.getElementById('year-chips').addEventListener('click', () => { state.year = ''; state.page = 1; updateFilters(); render(); });
   sortChipsEl.addEventListener('click', (event) => {
     const chip = event.target.closest('[data-sort]');
     if (!chip) return;
@@ -63,15 +67,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const id = ++requestId;
     resultsEl.innerHTML = '<p class="empty-state" role="status">Buscando…</p>';
     try {
-      const response = await Api.search({ q: state.query, type: state.tab, genre: state.tab === 'albums' ? state.genre : '', sort: state.sort, page: state.page, limit: 30 });
+      const response = await Api.search({ q: state.query, type: state.tab, genre: state.tab === 'albums' ? state.genre : '', year: state.tab === 'albums' ? state.year : '', sort: state.sort, page: state.page, limit: 30 });
       if (id !== requestId) return;
       const values = response.data[state.tab] || [];
       const templates = {
-        albums: a => `<a class="result-row is-album" href="album.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.cover)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${escapeHTML(a.artist)} · ${escapeHTML(a.year || '—')} · ${escapeHTML(a.genre || '')} · ${renderStars(Number(a.rating || 0))}</div></div><span class="pill">Álbum</span></a>`,
-        artists: a => `<a class="result-row" href="artist.html?id=${encodeURIComponent(a.id)}"><div class="cover" style="border-radius:50%"><img src="${escapeHTML(a.image)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.name)}</div></div><span class="pill">Artista</span></a>`,
-        songs: a => `<a class="result-row is-song" href="track.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.album.cover)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${escapeHTML(a.album.artist)} · ${escapeHTML(a.album.title)} · ${escapeHTML(a.len || '')}</div></div><span class="pill">Faixa</span></a>`,
-        users: a => `<a class="result-row" href="profile.html?handle=${encodeURIComponent(a.handle)}"><div class="cover" style="border-radius:50%"><img src="${escapeHTML(a.avatar)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.name)}</div><div class="result-row__meta">${escapeHTML(a.handle)}</div></div><span class="pill">Pessoa</span></a>`,
-        lists: a => `<a class="result-row" href="list-detail.html?id=${encodeURIComponent(a.id)}"><div class="cover"><span aria-hidden="true">${icon('music')}</span></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${Number(a.itemsCount || 0)} álbuns · ${Number(a.likesCount || 0)} curtidas</div></div><span class="pill">Lista</span></a>`
+        albums: a => `<a class="result-row is-album" href="album.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.cover)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${[a.artist, a.year, a.genre].filter(Boolean).map(escapeHTML).join(', ')} ${Number(a.ratingsCount ?? a.rating ?? 0) > 0 ? renderStars(Number(a.rating || 0)) : '<span class="result-row__none">sem notas</span>'}</div></div></a>`,
+        artists: a => `<a class="result-row" href="artist.html?id=${encodeURIComponent(a.id)}"><div class="cover" style="border-radius:50%"><img src="${escapeHTML(a.image)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.name)}</div></div></a>`,
+        songs: a => `<a class="result-row is-song" href="track.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.album.cover)}" alt=""></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${escapeHTML(a.album.artist)}, ${escapeHTML(a.album.title)}, ${escapeHTML(a.len || '')}</div></div></a>`,
+        users: a => `<a class="result-row" href="profile.html?handle=${encodeURIComponent(a.handle)}">${avatarHTML(a, 56)}<div><div class="result-row__title">${escapeHTML(a.name)}</div><div class="result-row__meta">${escapeHTML(a.handle)}</div></div></a>`,
+        lists: a => `<a class="result-row" href="list-detail.html?id=${encodeURIComponent(a.id)}"><div class="cover">${a.cover ? `<img src="${escapeHTML(a.cover)}" alt="" loading="lazy">` : `<span aria-hidden="true">${icon('music')}</span>`}</div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${plural(a.itemsCount || 0, 'álbum', 'álbuns')}, ${plural(a.likesCount || 0, 'curtida')}</div></div></a>`
       };
       resultsEl.innerHTML = values.map(templates[state.tab]).join('');
       if (!values.length) {

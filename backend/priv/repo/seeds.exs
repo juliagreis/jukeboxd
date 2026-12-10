@@ -1,4 +1,4 @@
-# Dados de demonstração — os mesmos artistas/álbuns do front-end (js/data.js).
+# Dados de demonstração: os mesmos artistas/álbuns do front-end (js/data.js).
 #
 #   mix run priv/repo/seeds.exs      (ou `mix ecto.setup`, que já roda as seeds)
 #   mix ecto.reset                   (apaga tudo e recria)
@@ -11,7 +11,8 @@ alias Jukeboxd.{Accounts, Library, Repo, Reviews}
 alias Jukeboxd.Accounts.User
 alias Jukeboxd.Catalog.{Album, AlbumGenre, Artist, Genre, Track}
 alias Jukeboxd.Lists.{List, ListItem}
-alias Jukeboxd.Social.{Activity, Follow}
+alias Jukeboxd.Social
+alias Jukeboxd.Social.Follow
 
 # Cria as contas demo que faltam e atualiza somente as senhas dessas contas
 # conhecidas para PBKDF2. Isso também funciona quando o catálogo já existe.
@@ -48,7 +49,7 @@ users =
   end
 
 if Repo.aggregate(Artist, :count) > 0 do
-  IO.puts("Seeds já aplicadas — nada a fazer. Use `mix ecto.reset` para recriar o banco.")
+  IO.puts("Seeds já aplicadas, nada a fazer. Use `mix ecto.reset` para recriar o banco.")
 else
   ## Artistas ---------------------------------------------------------------
   artists =
@@ -160,7 +161,7 @@ else
   ## Resenhas ---------------------------------------------------------------
   reviews = [
     {:theo, :fita,
-     "Um dos discos mais coesos do ano. A faixa-título sozinha já vale o disco inteiro — a produção lembra fitas gravadas em casa, no melhor sentido possível."},
+     "Um dos discos mais coesos do ano. A faixa-título sozinha já vale o disco inteiro. A produção lembra fitas gravadas em casa, no melhor sentido possível."},
     {:bia, :fita,
      "Muito bom do início ao fim, ainda que a segunda metade perca um pouco de fôlego perto da terceira faixa."},
     {:cae, :fita,
@@ -193,20 +194,45 @@ else
   end
 
   list_rows = [
-    {:chuva, :cae, "Discos para ouvir chovendo", "Uma seleção para dias cinzentos, café coado e janela embaçada.", [:mare, :agua, :sinais, :metro], 132},
-    {:estreias, :marina, "Melhores estreias de 2024", "Álbuns de estreia que mais me surpreenderam este ano.", [:fita, :neon, :circuito, :terra, :poeira], 268},
-    {:synth, :bia, "Synth-pop essencial", "Do synth clássico ao contemporâneo — uma introdução ao gênero.", [:vidro, :circuito, :metro, :neon], 401}
+    {:chuva, :cae, "Discos para ouvir chovendo", "Uma seleção para dias cinzentos, café coado e janela embaçada.", [:mare, :agua, :sinais, :metro], 132, "/images/lists/cha-chuva.jpg"},
+    {:estreias, :marina, "Melhores estreias de 2024", "Álbuns de estreia que mais me surpreenderam este ano.", [:fita, :neon, :circuito, :terra, :poeira], 268, "/images/lists/palco.jpg"},
+    {:synth, :bia, "Synth-pop essencial", "Do synth clássico ao contemporâneo, para quem está chegando no gênero.", [:vidro, :circuito, :metro, :neon], 401, "/images/lists/luzes.jpg"},
+    {:estrada, :sol, "Trilha para estrada", "Discos que combinam com janela aberta e pouca pressa.", [:terra, :sinais, :mare], 87, "/images/lists/estrada.jpg"},
+    {:cordas, :theo, "Cordas e madeira", "Violões, baixos e bateria sem pressa.", [:latao, :bronze, :agua], 54, "/images/lists/cordas.jpg"},
+    {:silencio, :marina, "Para ouvir em silêncio", "Álbuns que pedem atenção total, sem celular por perto.", [:poeira, :mare, :neon], 19, nil}
   ]
 
   lists =
-    Map.new(list_rows, fn {key, user_key, title, description, album_keys, likes} ->
-      list = Repo.insert!(%List{user_id: users[user_key].id, title: title, description: description, likes_count: likes, items_count: length(album_keys)})
+    Map.new(list_rows, fn {key, user_key, title, description, album_keys, likes, cover} ->
+      list = Repo.insert!(%List{user_id: users[user_key].id, title: title, description: description, cover_url: cover, likes_count: likes, items_count: length(album_keys)})
       album_keys |> Enum.with_index(1) |> Enum.each(fn {album_key, position} -> Repo.insert!(%ListItem{list_id: list.id, album_id: albums[album_key].id, position: position}) end)
       {key, list}
     end)
 
-  for {actor, verb, album_key, list_key} <- [{:theo, "reviewed", :fita, nil}, {:bia, "rated", :vidro, nil}, {:cae, "created_list", nil, :chuva}, {:sol, "favorited", :latao, nil}] do
-    Repo.insert!(%Activity{actor_id: users[actor].id, verb: verb, target_type: if(album_key, do: "album", else: "list"), target_id: if(album_key, do: albums[album_key].id, else: lists[list_key].id), metadata: %{}})
+  # notas e resenhas já geram atividades reais (com metadata); faltam favorito e lista
+  {:ok, _} = Library.add_favorite(users.sol, albums.latao.id)
+  {:ok, _} = Social.record(users.cae, :created_list, :list, lists.chuva.id, %{title: lists.chuva.title})
+
+  ## Datas espalhadas pelos últimos ~10 dias, determinísticas (por ordem de criação) ----
+  for {table, cols} <- [
+        {"ratings", ["inserted_at", "updated_at"]},
+        {"reviews", ["inserted_at", "updated_at"]},
+        {"activities", ["inserted_at"]},
+        {"follows", ["inserted_at"]},
+        {"diary_entries", ["inserted_at", "updated_at"]},
+        {"notifications", ["inserted_at"]}
+      ] do
+    sets = Enum.map_join(cols, ", ", &"#{&1} = s.ts")
+
+    Repo.query!("""
+    UPDATE #{table} t SET #{sets}
+    FROM (
+      SELECT ctid AS row_id,
+             date_trunc('second', (now() AT TIME ZONE 'utc') - ((row_number() OVER (ORDER BY inserted_at) * 7919) % 14400) * interval '1 minute') AS ts
+      FROM #{table}
+    ) s
+    WHERE t.ctid = s.row_id
+    """)
   end
 
   IO.puts("""

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Jukeboxd — main.js
+   Jukeboxd: main.js
    Comportamento compartilhado carregado em todas as páginas (depois de api.js):
    navegação, sessão, toast, estrelas, erros por campo, diálogos acessíveis,
    abas (ARIA) e comentários.
@@ -36,6 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.JukeboxdSessionReady = Api.me().then(({ user }) => {
       if (!user) throw new Error('visitante');
       Session.save(user);
+      rememberLogin(true);
       document.querySelectorAll('[data-current-user-name]').forEach(el => { el.textContent = user.name; });
       document.querySelectorAll('[data-current-user-initial]').forEach(el => { el.textContent = user.name.charAt(0); });
       document.querySelectorAll('[data-auth-visitor]').forEach(el => { el.hidden = true; });
@@ -43,23 +44,71 @@ document.addEventListener('DOMContentLoaded', () => {
       return user;
     }).catch(() => {
       Session.clear();
+      rememberLogin(false);
       document.querySelectorAll('[data-auth-user]').forEach(el => { el.hidden = true; });
       document.querySelectorAll('[data-auth-visitor]').forEach(el => { el.hidden = false; });
       return null;
     });
     document.querySelectorAll('[data-logout]').forEach(button => button.addEventListener('click', async () => {
       button.disabled = true;
-      try { await Api.logout(); location.href = 'index.html'; }
+      try { await Api.logout(); rememberLogin(false); location.href = 'index.html'; }
       catch (error) { button.disabled = false; showToast(errorMessage(error, 'Não foi possível sair. Tente novamente.'), 'error'); }
     }));
+    window.JukeboxdSessionReady.then(user => { if (user) setupBell(); });
   }
 });
 
+/* Lembra (sem dado pessoal) se a última visita estava logada, para o <head> esconder
+   o conteúdo de visitante antes da primeira pintura e a tela não piscar. */
+function rememberLogin(logged) {
+  try { logged ? localStorage.setItem('jukeboxd:logado', '1') : localStorage.removeItem('jukeboxd:logado'); } catch (e) { /* modo privado */ }
+  document.documentElement.classList.toggle('is-logged', logged);
+}
+
+const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
+
+function relativeTime(iso) {
+  const seconds = Math.round((new Date(iso) - Date.now()) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 45) return 'agora';
+  if (abs < 3600) return rtf.format(Math.round(seconds / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(seconds / 3600), 'hour');
+  if (abs < 7 * 86400) return rtf.format(Math.round(seconds / 86400), 'day');
+  return new Date(iso).toLocaleDateString('pt-BR');
+}
 /* ---- util --------------------------------------------------------------- */
 function escapeHTML(value) {
   const node = document.createElement('span');
   node.textContent = value == null ? '' : String(value);
-  return node.innerHTML;
+  // innerHTML não escapa aspas, e o resultado também vai dentro de atributos
+  return node.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/** Link para o perfil: nome em negrito que leva à página da pessoa (sem handle, só o nome). */
+function profileHref(user) { return `profile.html?handle=${encodeURIComponent(String(user?.handle || '').replace(/^@/, ''))}`; }
+function userLink(user, inner = `<strong>${escapeHTML(user?.name || 'Usuário')}</strong>`) {
+  return user?.handle ? `<a class="user-link" href="${profileHref(user)}">${inner}</a>` : inner;
+}
+/** Nome do artista com link para a página dele quando o id vem junto. */
+function artistLink(name, id) {
+  return id ? `<a class="artist-link" href="artist.html?id=${encodeURIComponent(id)}">${escapeHTML(name || '')}</a>` : escapeHTML(name || '');
+}
+
+/** plural(2, 'lista') -> "2 listas"; plural(1, 'lista') -> "1 lista"; plural(2, 'álbum', 'álbuns') -> "2 álbuns" */
+function plural(n, singular, pluralForm) {
+  const value = Number(n) || 0;
+  return `${value.toLocaleString('pt-BR')} ${value === 1 ? singular : (pluralForm || singular + 's')}`;
+}
+
+/** Avatar redondo: foto se houver, senão a inicial do nome sobre uma cor da paleta derivada do nome. */
+const AVATAR_COLORS = [['#f2a93b', '#1a1204'], ['#e5604d', '#1a0a07'], ['#4fa392', '#07120f'], ['#232937', '#f2ede1']];
+function avatarHTML(user, size = 40) {
+  const name = String(user?.name || user?.handle || '?').trim().replace(/^@/, '');
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const [bg, fg] = AVATAR_COLORS[hash % AVATAR_COLORS.length];
+  const src = user?.avatar && !/avatar-placeholder/.test(user.avatar) ? String(user.avatar).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') : '';
+  return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px;background:${bg};color:${fg}" aria-hidden="true">${escapeHTML(name.charAt(0).toUpperCase() || '?')}${src ? `<img src="${src}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 }
 
 function qs(name) {
@@ -181,7 +230,7 @@ function buildRatingInput(container, initial = 0, onChange = () => {}, label = '
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('aria-label', `${i} estrela${i > 1 ? 's' : ''}`);
-    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 1.5l2.6 5.4 5.9.7-4.3 4.1 1.1 5.9L10 14.8l-5.3 2.8 1.1-5.9L1.5 7.6l5.9-.7z" fill="currentColor"/></svg>';
+    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 1.5l2.6 5.4 5.9.7-4.3 4.1 1.1 5.9L10 14.8l-5.3 2.8 1.1-5.9L1.5 7.6l5.9-.7z" fill="currentColor"/><path class="star-fill" d="M10 1.5l2.6 5.4 5.9.7-4.3 4.1 1.1 5.9L10 14.8l-5.3 2.8 1.1-5.9L1.5 7.6l5.9-.7z"/></svg>';
     b.addEventListener('click', event => {
       // event.detail === 0: ativação por teclado (sem posição do ponteiro) -> estrela inteira.
       const pointer = event.detail > 0 && event.clientX > 0;
@@ -218,6 +267,8 @@ document.addEventListener('error', (event) => {
 /* ---- ícones (iconmcp, contorno 1.5) ---------------------------------------
    icon('heart', { filled: true }) preenche o desenho (curtido, favoritado). */
 const ICON_PATHS = {
+  lock: '<path d="M5.25 7 V5 A2.75 2.75 0 0 1 10.75 5 V7"/><rect x="3" y="7" width="10" height="7" rx="2"/><line x1="8" y1="9.75" x2="8" y2="11.25"/>',
+  bell: '<path d="M3.75 10.75 V6.5 A4.25 4.25 0 0 1 12.25 6.5 V10.75 L13.25 11.75 H2.75 Z"/><line x1="6.5" y1="13.75" x2="9.5" y2="13.75"/>',
   heart: '<path d="M8 13.25 C5.5 11.75 2 9.25 2 5.75 C2 3.9 3.4 2.5 5.15 2.5 C6.45 2.5 7.45 3.25 8 4.35 C8.55 3.25 9.55 2.5 10.85 2.5 C12.6 2.5 14 3.9 14 5.75 C14 9.25 10.5 11.75 8 13.25 Z"/>',
   music: '<path d="M8.25 11.5 L8.25 3.167 C8.25 2.735 8.694 2.444 9.09 2.618 L12.25 4"/><circle cx="6.25" cy="11.5" r="2"/>',
   up: '<g transform="rotate(-90 8 8)"><line x1="2.75" y1="8" x2="13.25" y2="8"/><path d="M8.5 3.25 L13.25 8 L8.5 12.75"/></g>',
@@ -225,6 +276,30 @@ const ICON_PATHS = {
 };
 function icon(name, { filled = false } = {}) {
   return `<svg class="icon${filled ? ' icon--filled' : ''}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name]}</svg>`;
+}
+
+/* Capa personalizada da lista; sem ela, o ícone de sempre. */
+function listCoverHTML(list) {
+  return list.cover
+    ? `<img class="list-cover" src="${escapeHTML(list.cover)}" alt="" loading="lazy">`
+    : `<span class="cover-placeholder" aria-hidden="true">${icon('music')}</span>`;
+}
+
+/* ---- conteúdo só para quem entrou ---------------------------------------- */
+/* Prévia desfocada da tela, com Entrar e Criar conta por cima. `next` é a página para voltar depois do login. */
+function loginGateHTML(next, message) {
+  const back = encodeURIComponent(next);
+  const blocks = '<span></span>'.repeat(6);
+  return `<div class="login-gate"><div class="login-gate__preview" aria-hidden="true">${blocks}</div><div class="login-gate__card"><p>${escapeHTML(message)}</p><div class="login-gate__actions"><a class="btn btn--ghost" href="login.html?next=${back}">${icon('lock')} Entrar</a><a class="btn btn--primary" href="register.html?next=${back}">Criar conta</a></div></div></div>`;
+}
+
+/* Desfoca o conteúdo real da página (menos o que casar com `keep`) e põe o convite por cima. */
+function lockPage(container, next, message, keep = '') {
+  [...container.children].forEach(el => { if (!keep || !el.matches(keep)) el.inert = true; });
+  container.classList.add('gated');
+  const card = document.createElement('div');
+  card.innerHTML = loginGateHTML(next, message);
+  container.appendChild(card.querySelector('.login-gate__card'));
 }
 
 /* ---- cartão de álbum ------------------------------------------------------ */
@@ -505,7 +580,7 @@ async function renderComments(panel, reviewId, { loggedIn = false, onCount = () 
   catch (error) { panel.innerHTML = `<p role="alert">${escapeHTML(errorMessage(error, 'Não foi possível carregar os comentários.'))}</p>`; return; }
 
   const uid = `c${reviewId}`;
-  const item = c => `<li><strong>${escapeHTML(c.user?.name || 'Usuário')}</strong> <time datetime="${escapeHTML(c.date || '')}">${c.date ? new Date(c.date).toLocaleDateString('pt-BR') : ''}</time><p>${escapeHTML(c.body)}</p></li>`;
+  const item = c => `<li>${userLink(c.user, avatarHTML(c.user, 24))} ${userLink(c.user)} <time datetime="${escapeHTML(c.date || '')}">${c.date ? new Date(c.date).toLocaleDateString('pt-BR') : ''}</time><p>${escapeHTML(c.body)}</p></li>`;
   panel.innerHTML = `<ul class="comments__list" aria-label="Comentários">${comments.map(item).join('')}</ul><p class="comments__empty" ${comments.length ? 'hidden' : ''}>Sem comentários ainda.</p>${loggedIn ? `<form class="comments__form" novalidate><div class="field"><label for="${uid}-body">Novo comentário</label><textarea id="${uid}-body" name="body" rows="2" maxlength="1000" aria-required="true"></textarea><span class="field__error" id="${uid}-body-error"></span></div><button class="btn btn--primary btn--sm" type="submit">Comentar</button></form>` : '<p class="comments__hint"><a href="login.html">Entre</a> para comentar.</p>'}`;
   const list = panel.querySelector('.comments__list');
   const empty = panel.querySelector('.comments__empty');
@@ -530,3 +605,107 @@ async function renderComments(panel, reviewId, { loggedIn = false, onCount = () 
     finally { setBusy(button, false); }
   });
 }
+
+/* ---- sino de notificações (só logado; o contêiner [data-bell] vem do nav) ---- */
+function setupBell() {
+  const wrap = document.querySelector('[data-bell]');
+  if (!wrap) return;
+  wrap.innerHTML = `<button class="bell__btn" type="button" aria-label="Notificações" aria-haspopup="true" aria-expanded="false">${icon('bell')}<span class="bell__badge" hidden></span></button><div class="bell__panel" hidden><div class="bell__head"><strong>Notificações</strong><button class="btn btn--ghost btn--sm" type="button" data-read-all>Marcar todas como lidas</button></div><ul class="bell__list"></ul></div>`;
+  const btn = wrap.querySelector('.bell__btn');
+  const badge = wrap.querySelector('.bell__badge');
+  const panel = wrap.querySelector('.bell__panel');
+  const list = wrap.querySelector('.bell__list');
+  const readAll = wrap.querySelector('[data-read-all]');
+  const albumHref = n => `album.html?id=${encodeURIComponent(n.review.albumId)}`;
+  const item = n => {
+    const who = `<strong>${escapeHTML(n.actor.name)}</strong>`;
+    const title = n.review ? escapeHTML(n.review.albumTitle) : '';
+    const text = n.type === 'follow' ? `${who} começou a seguir você`
+      : n.type === 'review_like' ? `${who} curtiu sua resenha de ${title}` : `${who} comentou na sua resenha de ${title}`;
+    const href = n.type === 'follow' || !n.review ? profileHref(n.actor) : albumHref(n);
+    return `<li class="${n.read ? '' : 'is-unread'}"><a href="${href}">${n.read ? '' : '<span class="sr-only">não lida</span>'}${avatarHTML(n.actor, 28)}<span>${text}</span><time datetime="${escapeHTML(n.insertedAt)}">${escapeHTML(relativeTime(n.insertedAt))}</time></a></li>`;
+  };
+  const paint = ({ data, unreadCount }) => {
+    badge.hidden = !unreadCount;
+    badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+    btn.setAttribute('aria-label', unreadCount ? `Notificações (${unreadCount} não lidas)` : 'Notificações');
+    readAll.hidden = !unreadCount;
+    list.innerHTML = data.length ? data.map(item).join('') : '<li class="bell__empty">Nenhuma notificação.</li>';
+  };
+  let last = { data: [], unreadCount: 0 };
+  const load = () => Api.notifications().then(res => { last = res; paint(res); }).catch(() => {});
+  const close = ({ focus = false } = {}) => {
+    panel.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    if (focus) btn.focus();
+  };
+  btn.addEventListener('click', () => {
+    if (!panel.hidden) return close();
+    panel.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    load();
+  });
+  readAll.addEventListener('click', async () => {
+    try {
+      await Api.markNotificationsRead();
+      last = { data: last.data.map(n => ({ ...n, read: true })), unreadCount: 0 };
+      paint(last);
+    } catch (error) { showToast(errorMessage(error), 'error'); }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close({ focus: true }); });
+  document.addEventListener('click', e => { if (!panel.hidden && !wrap.contains(e.target)) close(); });
+  load();
+}
+
+/** Diálogo de pessoas (seguidores, seguindo, quem curtiu), com botão Seguir.
+ *  `loader()` devolve uma promessa de `{ data: [pessoa] }`; `onToggle(pessoa)` roda depois de seguir/deixar de seguir. */
+let peopleDialogEl = null;
+async function openPeopleDialog(title, loader, { opener = document.activeElement, onToggle } = {}) {
+  if (!peopleDialogEl) {
+    peopleDialogEl = document.createElement('dialog');
+    peopleDialogEl.className = 'people-dialog';
+    document.body.appendChild(peopleDialogEl);
+  }
+  const dialog = peopleDialogEl;
+  const me = Session.user;
+  let people = [];
+  let error = null;
+  try { people = (await loader()).data || []; } catch (e) { error = e; }
+  dialog.onclose = () => opener?.focus?.();
+  dialog.innerHTML = `<h2>${escapeHTML(title)}</h2>${error ? `<p role="alert">${escapeHTML(errorMessage(error))}</p>` : (people.length ? `<ul>${people.map((person, i) => `<li>${avatarHTML(person, 36)}<a class="people-dialog__who" href="profile.html?handle=${encodeURIComponent(person.handle.replace(/^@/, ''))}"><strong>${escapeHTML(person.name)}</strong><span>${escapeHTML(person.handle)}</span></a>${me && person.id !== me.id ? `<button class="btn btn--sm ${person.following ? 'btn--ghost' : 'btn--primary'}" type="button" data-i="${i}" aria-pressed="${Boolean(person.following)}">${person.following ? 'Seguindo' : 'Seguir'}</button>` : ''}</li>`).join('')}</ul>` : '<p>Ninguém por aqui ainda.</p>')}<button class="btn btn--ghost" type="button" data-close>Fechar</button>`;
+  dialog.onclick = async event => {
+    if (event.target === dialog || event.target.closest('[data-close]')) return dialog.close();
+    const btn = event.target.closest('button[data-i]');
+    if (!btn) return;
+    const person = people[btn.dataset.i];
+    btn.disabled = true;
+    try {
+      if (person.following) await Api.unfollowUser(person.handle); else await Api.followUser(person.handle);
+      person.following = !person.following;
+      btn.textContent = person.following ? 'Seguindo' : 'Seguir';
+      btn.setAttribute('aria-pressed', String(person.following));
+      btn.classList.toggle('btn--primary', !person.following);
+      btn.classList.toggle('btn--ghost', person.following);
+      onToggle?.(person);
+    } catch (e) { showToast(errorMessage(e), 'error'); } finally { btn.disabled = false; }
+  };
+  dialog.showModal();
+}
+
+/** Botão "N curtidas" que abre quem curtiu (`kind`: 'review' ou 'list'). Com 0 curtidas não aparece. */
+function likersButtonHTML(kind, id, count) {
+  return Number(count) > 0 ? `<button class="btn btn--ghost btn--sm" type="button" data-likers="${kind}" data-id="${escapeHTML(id)}">${plural(Number(count), 'curtida')}</button>` : '';
+}
+
+/** Atualiza (ou cria/remove) o botão de quem curtiu logo depois do botão de curtir. */
+function updateLikersButton(likeBtn, kind, id, count) {
+  const next = likeBtn.nextElementSibling;
+  const who = next?.matches('[data-likers]') ? next : null;
+  if (who) who.remove();
+  likeBtn.insertAdjacentHTML('afterend', likersButtonHTML(kind, id, count));
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-likers]');
+  if (!button) return;
+  const { likers: kind, id } = button.dataset;
+  openPeopleDialog('Curtidas', () => (kind === 'list' ? Api.listLikes(id) : Api.reviewLikes(id)), { opener: button });
+});

@@ -2,8 +2,11 @@ defmodule Jukeboxd.Social do
   @moduledoc "Follows, feed de atividades e sugestões de quem seguir."
 
   import Ecto.Query
-  alias Jukeboxd.{Accounts, Repo}
-  alias Jukeboxd.Social.{Activity, Follow}
+  alias Jukeboxd.{Accounts, Repo, Reviews}
+  alias Jukeboxd.Accounts.User
+  alias Jukeboxd.Catalog.Album
+  alias Jukeboxd.Reviews.Rating
+  alias Jukeboxd.Social.{Activity, Follow, Notification}
 
   ## Follows
 
@@ -15,6 +18,7 @@ defmodule Jukeboxd.Social do
 
       unless already? do
         record(user, :followed, :user, target.id, %{handle: target.handle, name: target.name})
+        notify("follow", user.id, target.id)
       end
 
       {:ok, target}
@@ -65,9 +69,167 @@ defmodule Jukeboxd.Social do
         )
       )
 
+  @doc "Dos `user_ids`, os que `viewer` segue (viewer nil: nenhum)."
+  def followed_ids(nil, _user_ids), do: MapSet.new()
+
+  def followed_ids(viewer, user_ids) do
+    from(f in Follow,
+      where: f.follower_id == ^viewer.id and f.followee_id in ^user_ids,
+      select: f.followee_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  ## Notificações
+
+  @doc "Cria a notificação (nunca para si). `follow` e `review_like` não se repetem."
+  def notify(type, actor_id, recipient_id, review_id \\ nil)
+  def notify(_type, id, id, _review_id), do: :ok
+
+  def notify(type, actor_id, recipient_id, review_id) do
+    base =
+      from(n in Notification,
+        where: n.recipient_id == ^recipient_id and n.actor_id == ^actor_id and n.type == ^type
+      )
+
+    dup? =
+      type != "review_comment" and
+        Repo.exists?(
+          if review_id,
+            do: where(base, [n], n.review_id == ^review_id),
+            else: where(base, [n], is_nil(n.review_id))
+        )
+
+    unless dup? do
+      Repo.insert!(%Notification{
+        type: type,
+        actor_id: actor_id,
+        recipient_id: recipient_id,
+        review_id: review_id
+      })
+    end
+
+    :ok
+  end
+
+  @doc "As 30 mais recentes e o total de não lidas: `{[%{notification, actor, review}], n}`."
+  def list_notifications(user_id) do
+    items =
+      Repo.all(
+        from(n in Notification,
+          join: actor in assoc(n, :actor),
+          left_join: r in assoc(n, :review),
+          left_join: a in assoc(r, :album),
+          where: n.recipient_id == ^user_id and (is_nil(n.review_id) or is_nil(r.deleted_at)),
+          order_by: [desc: n.inserted_at, desc: n.id],
+          limit: 30,
+          select: %{
+            notification: n,
+            actor: actor,
+            review: %{id: r.id, album_id: a.id, album_title: a.title}
+          }
+        )
+      )
+
+    {items, unread_count(user_id)}
+  end
+
+  def unread_count(user_id),
+    do:
+      Repo.aggregate(
+        from(n in Notification, where: n.recipient_id == ^user_id and is_nil(n.read_at)),
+        :count
+      )
+
+  def mark_all_read(user_id) do
+    Repo.update_all(
+      from(n in Notification, where: n.recipient_id == ^user_id and is_nil(n.read_at)),
+      set: [read_at: DateTime.utc_now() |> DateTime.truncate(:second)]
+    )
+
+    :ok
+  end
+
   ## Feed
 
-  def feed(user_id, limit \\ 50) do
+  @doc """
+  Feed com o metadata completado a partir do álbum (atividades antigas ou sem título) e,
+  nas resenhas, os contadores. Descarta o que não dá para resolver (sem título ou resenha apagada).
+  Devolve `[%{activity: a, metadata: map, review: map | nil}]`.
+  """
+  def feed_items(viewer_id, limit \\ 50) do
+    activities = feed(viewer_id, limit)
+
+    reviews =
+      Reviews.feed_stats(
+        for(%{target_type: "review", target_id: id} <- activities, do: id),
+        viewer_id
+      )
+
+    albums =
+      activities
+      |> Enum.map(&feed_album_id(&1, reviews))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+      |> load_albums()
+
+    Enum.flat_map(activities, fn a ->
+      review = reviews[a.target_id]
+      meta = completed_metadata(a, albums[feed_album_id(a, reviews)])
+
+      if present?(meta["title"]) and (a.verb != "reviewed" or review != nil),
+        do: [%{activity: a, metadata: meta, review: review}],
+        else: []
+    end)
+  end
+
+  defp feed_album_id(a, reviews) do
+    meta = a.metadata || %{}
+
+    meta["albumId"] ||
+      case a.target_type do
+        "album" -> a.target_id
+        "review" -> reviews[a.target_id] && reviews[a.target_id].album_id
+        _ -> nil
+      end
+  end
+
+  defp load_albums([]), do: %{}
+
+  defp load_albums(ids),
+    do:
+      from(al in Album,
+        join: ar in assoc(al, :artist),
+        where: al.id in ^ids,
+        select: {al.id, %{al | artist: ar}}
+      )
+      |> Repo.all()
+      |> Map.new()
+
+  # o que já está no metadata vence; o álbum só preenche o que falta
+  defp completed_metadata(a, album) do
+    meta = Map.reject(a.metadata || %{}, fn {_k, v} -> not present?(v) end)
+
+    if album,
+      do: Map.merge(Map.new(album_meta(album), fn {k, v} -> {to_string(k), v} end), meta),
+      else: meta
+  end
+
+  defp present?(v), do: (is_binary(v) and String.trim(v) != "") or is_number(v)
+
+  # visitante (nil): atividade pública geral recente
+  def feed(nil, limit) do
+    Repo.all(
+      from(a in Activity,
+        order_by: [desc: a.inserted_at, desc: a.id],
+        limit: ^max(1, min(limit, 100)),
+        preload: [:actor]
+      )
+    )
+  end
+
+  def feed(user_id, limit) do
     Repo.all(
       from(a in Activity,
         join: f in Follow,
@@ -179,11 +341,12 @@ defmodule Jukeboxd.Social do
         skip = exclude ++ Enum.map(friends_of_friends, & &1.id)
 
         Repo.all(
-          from(f in Follow,
-            join: u in assoc(f, :followee),
-            where: f.followee_id not in ^skip,
+          from(u in User,
+            left_join: f in Follow,
+            on: f.followee_id == u.id,
+            where: u.id not in ^skip,
             group_by: u.id,
-            order_by: [desc: count(f.followee_id)],
+            order_by: [desc: count(f.followee_id), asc: u.handle],
             limit: ^missing,
             select: u
           )
@@ -193,5 +356,57 @@ defmodule Jukeboxd.Social do
       end
 
     friends_of_friends ++ popular
+  end
+
+  ## Amigos do álbum e compatibilidade
+
+  @doc "Notas (0.5..5) que quem `user` segue deu ao álbum, da mais recente para a mais antiga."
+  def friends_ratings(user, album_id) do
+    from(f in Follow,
+      join: r in Rating,
+      on: r.user_id == f.followee_id and r.album_id == ^album_id,
+      join: u in assoc(f, :followee),
+      where: f.follower_id == ^user.id,
+      order_by: [desc: r.updated_at, desc: r.id],
+      select: %{user: u, rating: r.value}
+    )
+    |> Repo.all()
+    |> Enum.map(&%{&1 | rating: &1.rating / 2})
+  end
+
+  @doc """
+  Compatibilidade pelas notas em comum (guardadas de 1 a 10). `score` 0..100 =
+  100 * (1 - diferença média / 9); nil com menos de 3 álbuns em comum.
+  `shared`: até 6 álbuns que os dois avaliaram com 4 estrelas ou mais.
+  """
+  def compatibility(%User{} = me, %User{} = other) do
+    pairs =
+      Repo.all(
+        from(a in Rating,
+          join: b in Rating,
+          on: b.album_id == a.album_id and b.user_id == ^other.id,
+          join: al in assoc(a, :album),
+          join: ar in assoc(al, :artist),
+          where: a.user_id == ^me.id,
+          select: {%{al | artist: ar}, a.value, b.value}
+        )
+      )
+
+    common = length(pairs)
+
+    score =
+      if common >= 3 do
+        diff = pairs |> Enum.map(fn {_, a, b} -> abs(a - b) end) |> Enum.sum()
+        round(100 * (1 - diff / common / 9))
+      end
+
+    shared =
+      pairs
+      |> Enum.filter(fn {_, a, b} -> a >= 8 and b >= 8 end)
+      |> Enum.sort_by(fn {_, a, b} -> -(a + b) end)
+      |> Enum.take(6)
+      |> Enum.map(&elem(&1, 0))
+
+    %{score: score, common: common, shared: shared}
   end
 end

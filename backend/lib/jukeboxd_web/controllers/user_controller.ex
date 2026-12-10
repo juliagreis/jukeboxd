@@ -58,7 +58,7 @@ defmodule JukeboxdWeb.UserController do
     if Map.has_key?(params, from), do: Map.put_new(params, to, params[from]), else: params
   end
 
-  @doc "POST /api/me/avatar — multipart/form-data com campo `avatar`."
+  @doc "POST /api/me/avatar: multipart/form-data com campo `avatar`."
   def upload_avatar(conn, %{"avatar" => %Plug.Upload{} = upload}) do
     user = conn.assigns.current_user
 
@@ -77,7 +77,7 @@ defmodule JukeboxdWeb.UserController do
 
   def upload_avatar(_conn, _params), do: {:error, :invalid_avatar}
 
-  @doc "GET /api/users/:handle/diary?page=&limit= — devolve `hasMore` para o \"carregar mais\""
+  @doc "GET /api/users/:handle/diary?page=&limit=: devolve `hasMore` para o \"carregar mais\""
   def diary(conn, %{"handle" => handle} = params) do
     with {:ok, user} <- fetch_user(handle) do
       {limit, offset} = Pagination.limit_offset(params, 30)

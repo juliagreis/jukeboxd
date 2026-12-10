@@ -6,7 +6,7 @@ defmodule JukeboxdWeb.RatingController do
 
   action_fallback(JukeboxdWeb.FallbackController)
 
-  @doc "PUT /api/albums/:id/rating  {value: 0.5..5}  — cria ou altera a nota"
+  @doc "PUT /api/albums/:id/rating  {value: 0.5..5}: cria ou altera a nota"
   def upsert(conn, %{"id" => album_id} = params) do
     with {:ok, rating} <-
            Reviews.rate_album(conn.assigns.current_user, album_id, params["value"]),

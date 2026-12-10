@@ -135,7 +135,7 @@ defmodule Jukeboxd.Catalog do
 
   @doc """
   Lista álbuns. Parâmetros aceitos (todos opcionais, vindos da query string):
-  `q` (título ou artista), `genre`, `artist_id`, `sort` (rating | year | popular | title),
+  `q` (título ou artista), `genre`, `year` (inteiro; inválido é ignorado), `artist_id`, `sort` (rating | year | popular | title),
   `limit` e `page`.
   """
   def list_albums(params \\ %{}) do
@@ -144,7 +144,9 @@ defmodule Jukeboxd.Catalog do
     base_albums()
     |> filter_q(params["q"])
     |> filter_genre(params["genre"])
+    |> filter_year(params["year"])
     |> filter_artist(params["artist_id"])
+    |> filter_covered_unique(params["covered"])
     |> sort(params["sort"], params["q"])
     |> limit(^limit)
     |> offset(^offset)
@@ -352,6 +354,13 @@ defmodule Jukeboxd.Catalog do
 
   defp filter_genre(query, _), do: query
 
+  defp filter_year(query, year) do
+    case Integer.parse(to_string(year)) do
+      {y, ""} -> where(query, [album: a], a.release_year == ^y)
+      _ -> query
+    end
+  end
+
   defp filter_artist(query, id) when is_binary(id) and id != "" do
     case Ecto.UUID.cast(id) do
       {:ok, uuid} -> where(query, [album: a], a.artist_id == ^uuid)
@@ -360,6 +369,23 @@ defmodule Jukeboxd.Catalog do
   end
 
   defp filter_artist(query, _), do: query
+
+  # Lançamentos da home: só com capa e uma linha por título+artista (a de menor id), sem diferenciar caixa.
+  defp filter_covered_unique(query, covered) when covered in ["1", "true", true] do
+    where(
+      query,
+      [album: a, artist: ar],
+      not is_nil(a.cover_url) and a.cover_url != "" and
+        fragment(
+          "NOT EXISTS (SELECT 1 FROM albums d JOIN artists dar ON dar.id = d.artist_id WHERE lower(trim(d.title)) = lower(trim(?)) AND lower(trim(dar.name)) = lower(trim(?)) AND d.cover_url IS NOT NULL AND d.cover_url <> '' AND d.id < ?)",
+          a.title,
+          ar.name,
+          a.id
+        )
+    )
+  end
+
+  defp filter_covered_unique(query, _), do: query
 
   defp filter_artist_name(query, q) when is_binary(q) and q != "" do
     pattern = like_pattern(q)
@@ -373,6 +399,8 @@ defmodule Jukeboxd.Catalog do
     q = String.trim(q)
 
     order_by(query, [album: a, artist: ar],
+      # álbuns já avaliados no Jukeboxd vêm antes dos que só existem no MusicBrainz
+      desc: a.ratings_count > 0,
       desc: fragment("lower(?) = lower(?)", a.title, ^q),
       desc: fragment("lower(?) = lower(?)", ar.name, ^q),
       asc: fragment("CASE ? WHEN 'Album' THEN 0 WHEN 'EP' THEN 1 ELSE 2 END", a.primary_type),
@@ -383,6 +411,10 @@ defmodule Jukeboxd.Catalog do
   end
 
   defp sort(query, sort, _q), do: sort(query, sort)
+
+  # sem termo de busca: mais avaliados primeiro, depois título
+  defp sort(query, "relevance"),
+    do: order_by(query, [album: a], desc: a.ratings_count, asc: a.title)
 
   defp sort(query, "rating"),
     do: order_by(query, [album: a], desc: a.rating_avg, desc: a.ratings_count)

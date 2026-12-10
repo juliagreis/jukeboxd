@@ -11,7 +11,7 @@ defmodule JukeboxdWeb.ArtistController do
     json(conn, %{data: params |> Catalog.list_artists() |> Enum.map(&Serializers.artist/1)})
   end
 
-  @doc "GET /api/artists/:id — artista + discografia"
+  @doc "GET /api/artists/:id: artista + discografia"
   def show(conn, %{"id" => id}) do
     with {:ok, artist} <- Catalog.fetch_artist(id) do
       albums = artist.id |> Catalog.list_artist_albums() |> Enum.map(&Serializers.album/1)

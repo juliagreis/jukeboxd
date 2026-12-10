@@ -42,7 +42,7 @@ defmodule JukeboxdWeb.AuthControllerTest do
   end
 
   test "rota protegida sem sessão devolve 401", %{conn: conn} do
-    conn = get(conn, "/api/feed")
+    conn = get(conn, "/api/notifications")
     assert json_response(conn, 401)
   end
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Criar conta — Jukeboxd</title>
+<title>Criar conta no Jukeboxd</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/main.css">
@@ -20,7 +20,6 @@
     <div class="auth__form-inner">
       <a class="nav__brand" href="index.html"><svg class="brand-mark" width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 23V13a9 9 0 0 1 18 0v10H5Z" stroke="#f2a93b" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 23v-9a4.5 4.5 0 0 1 9 0v9" stroke="#f2ede1" stroke-width="1.6" stroke-opacity=".7"/><line x1="8" y1="18.5" x2="20" y2="18.5" stroke="#f2a93b" stroke-width="1.8"/></svg> Jukeboxd</a>
       <h1>Crie sua conta</h1>
-      <p>Crie sua conta para avaliar álbuns, escrever resenhas e montar listas.</p>
 
       <form id="register-form" novalidate>
         <div class="field">
@@ -41,8 +40,7 @@
         </div>
         <div class="field">
           <label for="password">Senha</label>
-          <input type="password" id="password" name="password" placeholder="Mínimo 8 caracteres" required minlength="8" autocomplete="new-password" aria-describedby="password-hint">
-          <span class="field__hint" id="password-hint">Sua senha será protegida com hash PBKDF2 e nunca será armazenada em texto puro.</span>
+          <input type="password" id="password" name="password" placeholder="Mínimo 8 caracteres" required minlength="8" autocomplete="new-password">
           <span class="field__error" id="password-error"></span>
         </div>
         <button class="btn btn--primary btn--block" type="submit">Criar conta</button>

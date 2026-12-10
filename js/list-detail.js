@@ -1,5 +1,6 @@
 /* Detalhe de lista persistida: curtir, seguir, editar, excluir, remover e reordenar itens. */
 document.addEventListener('DOMContentLoaded', async () => {
+  const COVER_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   const id = qs('id');
   const head = document.getElementById('list-head');
   const grid = document.getElementById('list-grid');
@@ -14,8 +15,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   try {
     const [{ data: list }, user] = await Promise.all([Api.list(id), window.JukeboxdSessionReady || Promise.resolve(null)]);
-    document.getElementById('page-title').textContent = `${list.title} — Jukeboxd`;
-    document.title = `${list.title} — Jukeboxd`;
+    document.getElementById('page-title').textContent = `${list.title} no Jukeboxd`;
+    document.title = `${list.title} no Jukeboxd`;
     const owner = list.user || {};
     const isOwner = Boolean(user && list.userId === user.id);
     let count = Number(list.likesCount || 0);
@@ -23,7 +24,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     let following = Boolean(list.following);
 
     function renderHead() {
-      head.innerHTML = `<p class="list-detail-head__eyebrow">Lista · <span id="items-count">${list.items.length}</span> álbuns</p><h1>${escapeHTML(list.title)}</h1>${list.description ? `<p>${escapeHTML(list.description)}</p>` : ''}<div class="list-detail-head__by"><img src="${escapeHTML(owner.avatar || '')}" alt=""><span>por <a href="profile.html?handle=${encodeURIComponent((owner.handle || '').replace(/^@/, ''))}" style="color:var(--amber)">${escapeHTML(owner.name || 'Usuário')}</a></span><button class="btn btn--ghost btn--sm" id="like-btn" type="button"></button>${user && !isOwner ? '<button class="btn btn--ghost btn--sm" id="follow-list" type="button"></button>' : ''}${isOwner ? '<button class="btn btn--ghost btn--sm" id="edit-list" type="button">Editar</button><button class="btn btn--danger btn--sm" id="delete-list" type="button">Excluir lista</button>' : ''}</div>`;
+      const coverBlock = list.cover || isOwner
+        ? `<div class="list-detail-head__cover"><div class="list-detail-head__art">${listCoverHTML(list)}</div>${isOwner ? `<div class="list-detail-head__cover-actions"><input type="file" id="list-cover-upload" accept="image/png,image/jpeg,image/webp" hidden><button class="btn btn--ghost btn--sm" id="change-cover" type="button">Trocar capa</button>${list.cover ? '<button class="btn btn--ghost btn--sm" id="remove-cover" type="button">Remover capa</button>' : ''}</div>` : ''}</div>`
+        : '';
+      head.innerHTML = `${coverBlock}<div class="list-detail-head__text"><p class="list-detail-head__eyebrow">Lista com <span id="items-count">${plural(list.items.length, 'álbum', 'álbuns')}</span></p><h1>${escapeHTML(list.title)}</h1>${list.description ? `<p>${escapeHTML(list.description)}</p>` : ''}<div class="list-detail-head__by">${avatarHTML(owner, 28)}<span>por <a href="profile.html?handle=${encodeURIComponent((owner.handle || '').replace(/^@/, ''))}" style="color:var(--amber)">${escapeHTML(owner.name || 'Usuário')}</a></span><button class="btn btn--ghost btn--sm" id="like-btn" type="button"></button>${user && !isOwner ? '<button class="btn btn--ghost btn--sm" id="follow-list" type="button"></button>' : ''}${isOwner ? '<button class="btn btn--ghost btn--sm" id="edit-list" type="button">Editar nome e descrição</button><button class="btn btn--danger btn--sm" id="delete-list" type="button">Excluir lista</button>' : ''}</div></div>`;
       paintLike();
       paintFollow();
       bindHead();
@@ -31,7 +35,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     function paintLike() {
       const button = document.getElementById('like-btn');
       button.setAttribute('aria-pressed', String(liked));
-      button.innerHTML = `<span aria-hidden="true">${icon('heart', { filled: liked })}</span> <span id="like-count">${count}</span><span class="sr-only"> ${liked ? 'curtidas (você curtiu; ativar para remover)' : 'curtidas (ativar para curtir)'}</span>`;
+      button.innerHTML = `<span aria-hidden="true">${icon('heart', { filled: liked })}</span><span class="sr-only">${liked ? 'Você curtiu; ativar para remover' : 'Curtir lista'}</span>`;
+      updateLikersButton(button, 'list', list.id, count);
     }
     function paintFollow() {
       const button = document.getElementById('follow-list');
@@ -53,6 +58,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         catch (error) { showToast(errorMessage(error), 'error'); }
         finally { button.disabled = false; }
       });
+      const coverInput = document.getElementById('list-cover-upload');
+      document.getElementById('change-cover')?.addEventListener('click', () => coverInput.click());
+      coverInput?.addEventListener('change', async () => {
+        const file = coverInput.files?.[0];
+        coverInput.value = '';
+        if (!file) return;
+        if (!COVER_TYPES.includes(file.type)) { showToast('Formato não aceito. Envie uma imagem PNG, JPEG ou WebP.', 'error'); return; }
+        if (file.size > 2_000_000) { showToast('A imagem passa de 2 MB. Escolha uma menor.', 'error'); return; }
+        const button = document.getElementById('change-cover'); setBusy(button, true, 'Enviando…');
+        try { list.cover = (await Api.uploadListCover(list.id, file)).data.cover; renderHead(); document.getElementById('change-cover')?.focus(); showToast('Capa atualizada.'); }
+        catch (error) { setBusy(button, false); showToast(error.errors?.avatar?.join(' ') || errorMessage(error), 'error'); }
+      });
+      document.getElementById('remove-cover')?.addEventListener('click', async event => {
+        event.currentTarget.disabled = true;
+        try { await Api.removeListCover(list.id); list.cover = null; renderHead(); document.getElementById('change-cover')?.focus(); showToast('Capa removida.'); }
+        catch (error) { event.currentTarget.disabled = false; showToast(errorMessage(error), 'error'); }
+      });
       document.getElementById('edit-list')?.addEventListener('click', async () => {
         const result = await openDialog({
           title: 'Editar lista',
@@ -68,15 +90,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.title = result.data?.title ?? list.title;
         list.description = result.data?.description ?? list.description;
         list.isPublic = result.data?.isPublic ?? list.isPublic;
-        document.getElementById('page-title').textContent = `${list.title} — Jukeboxd`;
-        document.title = `${list.title} — Jukeboxd`;
+        document.getElementById('page-title').textContent = `${list.title} no Jukeboxd`;
+        document.title = `${list.title} no Jukeboxd`;
         renderHead();
         document.getElementById('edit-list')?.focus();
         showToast('Lista atualizada.');
       });
       document.getElementById('delete-list')?.addEventListener('click', () => confirmDialog({
         title: 'Excluir esta lista?',
-        message: `“${list.title}” será excluída para sempre, junto com seus ${list.items.length} itens. Esta ação não pode ser desfeita.`,
+        message: `“${list.title}” será excluída para sempre, junto com ${plural(list.items.length, 'item', 'itens')}. Esta ação não pode ser desfeita.`,
         confirmLabel: 'Excluir lista',
         danger: true,
         onConfirm: () => Api.deleteList(list.id),
@@ -84,7 +106,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function renderItems(focusSelector) {
-      document.getElementById('items-count').textContent = list.items.length;
+      document.getElementById('items-count').textContent = plural(list.items.length, 'álbum', 'álbuns');
       grid.innerHTML = list.items.length
         ? list.items.map((item, i) => `<div class="list-grid__item"><span class="list-grid__rank" aria-hidden="true">${i + 1}</span>${albumTileHTML(item.album)}${item.note ? `<p class="list-grid__note">${escapeHTML(item.note)}</p>` : ''}${isOwner ? `<div class="list-grid__actions" role="group" aria-label="Ações para ${escapeHTML(item.album.title)}"><button class="btn btn--ghost btn--sm" type="button" data-move="up" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para cima" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="btn btn--ghost btn--sm" type="button" data-move="down" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para baixo" ${i === list.items.length - 1 ? 'disabled' : ''}>${icon('down')}</button><button class="btn btn--ghost btn--sm" type="button" data-remove-item="${escapeHTML(item.id)}" aria-label="Remover ${escapeHTML(item.album.title)} da lista">Remover</button></div>` : ''}</div>`).join('')
         : `<p>Esta lista ainda não tem álbuns.${isOwner ? ' Abra a página de um álbum e use “Adicionar a uma lista”.' : ''}</p>`;

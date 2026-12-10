@@ -2,7 +2,7 @@ defmodule JukeboxdWeb.ListController do
   use JukeboxdWeb, :controller
 
   alias Jukeboxd.{Accounts, Lists}
-  alias JukeboxdWeb.Serializers
+  alias JukeboxdWeb.{AvatarStorage, Serializers}
 
   action_fallback(JukeboxdWeb.FallbackController)
 
@@ -24,7 +24,7 @@ defmodule JukeboxdWeb.ListController do
     end
   end
 
-  @doc "GET /api/lists/:id — detalhe com os itens ordenados"
+  @doc "GET /api/lists/:id: detalhe com os itens ordenados"
   def show(conn, %{"id" => id}) do
     with {:ok, list} <- Lists.fetch(id, conn.assigns.current_user) do
       items =
@@ -74,6 +74,47 @@ defmodule JukeboxdWeb.ListController do
     with {:ok, list} <- Lists.fetch(id, user),
          :ok <- Lists.delete(list, user) do
       send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc "POST /api/lists/:id/cover: multipart com campo `cover` (mesma validação do avatar)."
+  def upload_cover(conn, %{"id" => id, "cover" => %Plug.Upload{} = upload}) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user),
+         :ok <- ensure_owner(list, user),
+         {:ok, url} <- AvatarStorage.store(upload) do
+      replace_cover(conn, list, user, url)
+    end
+  end
+
+  def upload_cover(conn, %{"id" => id}) do
+    with {:ok, list} <- Lists.fetch(id, conn.assigns.current_user),
+         :ok <- ensure_owner(list, conn.assigns.current_user),
+         do: {:error, :invalid_avatar}
+  end
+
+  @doc "DELETE /api/lists/:id/cover"
+  def remove_cover(conn, %{"id" => id}) do
+    user = conn.assigns.current_user
+
+    with {:ok, list} <- Lists.fetch(id, user) do
+      replace_cover(conn, list, user, nil)
+    end
+  end
+
+  defp ensure_owner(list, user),
+    do: if(list.user_id == user.id, do: :ok, else: {:error, :forbidden})
+
+  defp replace_cover(conn, list, user, url) do
+    case Lists.set_cover(list, user, url) do
+      {:ok, updated} ->
+        AvatarStorage.delete_old(list.cover_url)
+        json(conn, %{data: serialize(updated)})
+
+      {:error, reason} ->
+        AvatarStorage.delete_old(url)
+        {:error, reason}
     end
   end
 
@@ -136,6 +177,7 @@ defmodule JukeboxdWeb.ListController do
       isPublic: list.is_public,
       kind: list.kind,
       ranked: list.ranked,
+      cover: list.cover_url,
       likesCount: list.likes_count,
       itemsCount: list.items_count,
       userId: list.user_id

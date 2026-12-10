@@ -83,7 +83,8 @@ defmodule JukeboxdWeb.SearchController do
 
   defp album_sort("rating"), do: "rating"
   defp album_sort("year"), do: "year"
-  defp album_sort(_), do: "title"
+  defp album_sort("title"), do: "title"
+  defp album_sort(_), do: "relevance"
   defp artist_sort("year"), do: "recent"
   defp artist_sort(_), do: "name"
   defp track_sort("duration"), do: "duration"

@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Buscar — Jukeboxd</title>
+<title>Buscar no Jukeboxd</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/main.css">
 <link rel="stylesheet" href="css/pages.css">
+<script>try{if(localStorage.getItem('jukeboxd:logado'))document.documentElement.classList.add('is-logged')}catch(e){}</script>
 </head>
 <body>
 <a class="skip-link" href="#main">Pular para o conteúdo</a>
@@ -29,7 +30,9 @@
       <input type="search" name="q" placeholder="Buscar músicas, álbuns, artistas…" aria-label="Buscar">
     </form>
     <div class="nav__actions">
-      <a href="login.html" data-auth-visitor>Entrar</a>
+      <a class="btn btn--ghost btn--sm" href="login.html" data-auth-visitor><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.25 7 V5 A2.75 2.75 0 0 1 10.75 5 V7"/><rect x="3" y="7" width="10" height="7" rx="2"/><line x1="8" y1="9.75" x2="8" y2="11.25"/></svg> Entrar</a>
+      <a class="btn btn--primary btn--sm nav__signup" href="register.html" data-auth-visitor>Criar conta</a>
+      <div class="bell" data-bell data-auth-user hidden></div>
       <a class="nav__avatar" href="profile.html" aria-label="Meu perfil" data-current-user-initial data-auth-user hidden>M</a>
       <button class="btn btn--ghost" type="button" data-logout data-auth-user hidden>Sair</button>
     </div>
@@ -61,6 +64,10 @@
 
       <aside class="side-panel">
         <div class="filter-rail card" style="padding:22px">
+          <div class="filter-group" id="year-filter-group" hidden>
+            <h3>Ano</h3>
+            <div class="filter-chip-row" id="year-chips"></div>
+          </div>
           <div class="filter-group" id="genre-filter-group">
             <h3>Gênero</h3>
             <div class="filter-chip-row" id="genre-chips"></div>
