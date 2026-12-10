@@ -68,6 +68,22 @@ defmodule JukeboxdWeb.SpotifyController do
     end
   end
 
+  def recent(conn, _params) do
+    case Spotify.available?() && Spotify.recent(conn.assigns.current_user.id) do
+      {:ok, tracks} ->
+        json(conn, %{items: tracks})
+
+      {:error, :not_connected} ->
+        conn |> put_status(:not_found) |> json(%{error: "Spotify não conectado."})
+
+      false ->
+        conn |> put_status(:not_found) |> json(%{error: "Spotify não configurado."})
+
+      {:error, _} ->
+        conn |> put_status(:bad_gateway) |> json(%{error: "Spotify indisponível agora."})
+    end
+  end
+
   defp serialize(%Jukeboxd.Catalog.Album{} = album), do: Serializers.album(album)
   defp serialize(other), do: other
 

@@ -124,8 +124,32 @@ defmodule Jukeboxd.Spotify do
   """
   def suggestions(user_id) do
     with %Connection{} = conn <- get_connection(user_id) || {:error, :not_connected},
-         {:ok, {listened, top_artists}} <- spotify_data(conn) do
+         {:ok, {listened, top_artists, _tracks}} <- spotify_data(conn) do
       {:ok, match_catalog(user_id, listened, top_artists)}
+    end
+  end
+
+  @recent_limit 30
+
+  @doc """
+  Últimas faixas ouvidas (até #{@recent_limit}), só as com capa. `albumId` aparece quando o álbum
+  existe no catálogo (mesma regra de casamento das sugestões).
+  """
+  def recent(user_id) do
+    with %Connection{} = conn <- get_connection(user_id) || {:error, :not_connected},
+         {:ok, {_, _, tracks}} <- spotify_data(conn) do
+      names = tracks |> Enum.map(&artist_key(&1.artist)) |> Enum.uniq()
+
+      catalog = catalog_albums(names)
+
+      {:ok,
+       Enum.map(tracks, fn t ->
+         album = find_album(catalog, t.albumTitle, t.artist)
+
+         t
+         |> Map.put(:albumId, album && album.id)
+         |> Map.put(:searchQuery, "#{strip_suffix(t.albumTitle)} #{t.artist}")
+       end)}
     end
   end
 
@@ -152,6 +176,12 @@ defmodule Jukeboxd.Spotify do
          {:ok, saved} <- client().get("/me/albums", token, limit: 20),
          {:ok, artists} <-
            client().get("/me/top/artists", token, time_range: "medium_term", limit: 20) do
+      tracks =
+        (recent["items"] || [])
+        |> Enum.map(&recent_track/1)
+        |> Enum.reject(&is_nil/1)
+        |> Enum.take(@recent_limit)
+
       listened =
         Enum.map(recent["items"] || [], &get_in(&1, ["track", "album"])) ++
           Enum.map(top["items"] || [], & &1["album"]) ++
@@ -159,9 +189,26 @@ defmodule Jukeboxd.Spotify do
 
       {:ok,
        {listened |> Enum.map(&spotify_album/1) |> Enum.reject(&is_nil/1),
-        Enum.map(artists["items"] || [], & &1["name"])}}
+        Enum.map(artists["items"] || [], & &1["name"]), tracks}}
     end
   end
+
+  defp recent_track(%{"track" => %{"name" => name, "album" => %{"name" => album} = a} = t} = item) do
+    artist = get_in(t, ["artists", Access.at(0), "name"])
+    cover = get_in(a, ["images", Access.at(0), "url"])
+
+    if is_binary(name) and is_binary(album) and is_binary(artist) and is_binary(cover) do
+      %{
+        trackTitle: name,
+        artist: artist,
+        albumTitle: album,
+        cover: cover,
+        playedAt: item["played_at"]
+      }
+    end
+  end
+
+  defp recent_track(_), do: nil
 
   # singles ficam de fora: a ideia é sugerir discos
   defp spotify_album(%{"name" => title, "artists" => [%{"name" => artist} | _]} = album)
@@ -178,16 +225,7 @@ defmodule Jukeboxd.Spotify do
     top_keys = top_artists |> Enum.filter(&is_binary/1) |> Enum.map(&artist_key/1)
     names = Enum.uniq(Enum.map(listened, &artist_key(&1.artist)) ++ top_keys)
 
-    catalog =
-      Repo.all(
-        from(a in Album,
-          join: ar in assoc(a, :artist),
-          where: fragment("lower(?)", ar.name) in ^names,
-          preload: [artist: ar]
-        )
-      )
-
-    index = Map.new(catalog, &{{normalize(&1.title), artist_key(&1.artist.name)}, &1})
+    catalog = catalog_albums(names)
 
     rated =
       MapSet.new(
@@ -202,7 +240,7 @@ defmodule Jukeboxd.Spotify do
     to_rate =
       listened
       |> Enum.map(fn s ->
-        Map.get(index, {normalize(s.title), artist_key(s.artist)}) ||
+        find_album(catalog, s.title, s.artist) ||
           Map.put(s, :searchQuery, "#{strip_suffix(s.title)} #{s.artist}")
       end)
       |> Enum.uniq_by(fn
@@ -210,22 +248,28 @@ defmodule Jukeboxd.Spotify do
         other -> other
       end)
       |> Enum.reject(&(match?(%Album{}, &1) and MapSet.member?(rated, &1.id)))
+      |> Enum.filter(&has_cover?/1)
       |> Enum.take(@limit)
 
     shown = MapSet.new(for %Album{id: id} <- to_rate, do: id)
-    by_artist = Enum.group_by(catalog, &artist_key(&1.artist.name))
 
     from_top =
       top_keys
       |> Enum.uniq()
       |> Enum.flat_map(fn key ->
-        by_artist |> Map.get(key, []) |> Enum.sort_by(& &1.rating_avg, :desc)
+        catalog
+        |> Enum.filter(&same_artist?(artist_key(&1.artist.name), key))
+        |> Enum.sort_by(& &1.rating_avg, :desc)
       end)
       |> Enum.reject(&(MapSet.member?(rated, &1.id) or MapSet.member?(shown, &1.id)))
+      |> Enum.filter(&has_cover?/1)
       |> Enum.take(@limit)
 
     %{to_rate: to_rate, from_top_artists: from_top}
   end
+
+  defp has_cover?(%Album{cover_url: url}), do: is_binary(url) and not (url =~ "placeholder")
+  defp has_cover?(%{cover: url}), do: is_binary(url) and url != ""
 
   @doc false
   # "Nome (Ao Vivo)", "Nome [Deluxe]" e "Nome - Remastered 2011" viram "Nome".
@@ -237,8 +281,46 @@ defmodule Jukeboxd.Spotify do
     |> String.trim()
   end
 
-  defp normalize(text), do: text |> strip_suffix() |> String.downcase()
-  defp artist_key(name), do: name |> String.trim() |> String.downcase()
+  # título: sem sufixos, acento, caixa; "&" vira "e"; só letras/números separados por um espaço
+  defp normalize(text), do: text |> strip_suffix() |> squash()
+  defp artist_key(name), do: squash(name)
+
+  defp squash(text) do
+    text
+    |> Jukeboxd.Catalog.fold()
+    |> String.replace("&", " e ")
+    |> String.replace(~r/[^\p{L}\p{N}]+/u, " ")
+    |> String.trim()
+  end
+
+  # mesma faixa de artista, ou um nome contém o outro ("Panda" e "Panda, Ícaro e Gilmar")
+  defp same_artist?(a, b), do: a == b or String.contains?(a, b) or String.contains?(b, a)
+
+  defp find_album(catalog, title, artist) do
+    {t, a} = {normalize(title), artist_key(artist)}
+
+    Enum.find(catalog, fn album ->
+      normalize(album.title) == t and same_artist?(artist_key(album.artist.name), a)
+    end)
+  end
+
+  # Álbuns cujo artista (normalizado como `squash/1`) contém ou está contido em algum dos `names`.
+  defp catalog_albums(names) do
+    names = Enum.reject(names, &(&1 == ""))
+
+    Repo.all(
+      from(a in Album,
+        join: ar in assoc(a, :artist),
+        where:
+          fragment(
+            "EXISTS (SELECT 1 FROM unnest(?::text[]) n, LATERAL (SELECT trim(regexp_replace(replace(immutable_unaccent(lower(?)), '&', ' e '), '[^[:alnum:]]+', ' ', 'g')) AS key) k WHERE k.key <> '' AND (strpos(n, k.key) > 0 OR strpos(k.key, n) > 0))",
+            ^names,
+            ar.name
+          ),
+        preload: [artist: ar]
+      )
+    )
+  end
 
   defp expires_at(body) do
     DateTime.utc_now()

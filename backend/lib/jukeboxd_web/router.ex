@@ -101,6 +101,7 @@ defmodule JukeboxdWeb.Router do
     get("/me/stats/years", StatsController, :years)
     get("/spotify/status", SpotifyController, :status)
     get("/spotify/suggestions", SpotifyController, :suggestions)
+    get("/spotify/recent", SpotifyController, :recent)
     delete("/spotify", SpotifyController, :delete)
     put("/users/:handle/follow", SocialController, :follow)
     delete("/users/:handle/follow", SocialController, :unfollow)

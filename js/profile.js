@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div><h1>${escapeHTML(user.name)}</h1><p class="profile-head__handle">${escapeHTML(user.handle)}, no Jukeboxd desde ${escapeHTML(user.joined || '')}</p>${user.bio ? `<p class="profile-head__bio">${escapeHTML(user.bio)}</p>` : ''}
         <ul class="profile-head__stats" aria-label="Resumo do perfil"><li id="ratings-stat"><strong>…</strong> avaliações</li><li>${countHTML(counts.diary ?? rows(diary).length, 'escuta')}</li><li>${countHTML(rows(lists).length, 'lista')}</li><li><button class="stat-btn" type="button" id="open-followers" data-count="${followersTotal}">${countHTML(followersTotal, 'seguidor')}</button></li><li><button class="stat-btn" type="button" id="open-following" data-count="${counts.following ?? rows(following).length}">${countHTML(counts.following ?? rows(following).length, 'seguindo', 'seguindo')}</button></li></ul></div>
       <div class="profile-head__actions">${isMe
-        ? '<button class="btn btn--ghost" id="edit-profile" type="button">Editar perfil</button> <button class="btn btn--ghost" id="avatar-btn" type="button">Trocar avatar</button><input id="avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Escolher imagem de avatar"> <a class="btn btn--ghost" href="stats.html">Ver estatísticas</a><p class="field__error" id="avatar-error" role="alert"></p><p class="field__hint" id="avatar-hint" hidden>PNG, JPEG ou WebP, até 2 MB.</p>'
+        ? '<button class="btn btn--ghost" id="edit-profile" type="button">Editar perfil</button> <button class="btn btn--ghost" id="avatar-btn" type="button">Trocar avatar</button><input id="avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Escolher imagem de avatar"> <a class="btn btn--ghost" href="stats.html">Ver estatísticas</a> <a class="btn btn--ghost btn--sm" id="spotify-connect" href="/api/spotify/connect" hidden>Conectar Spotify</a><p class="field__error" id="avatar-error" role="alert"></p><p class="field__hint" id="avatar-hint" hidden>PNG, JPEG ou WebP, até 2 MB.</p>'
         : me ? `<button class="btn ${user.following ? 'btn--ghost' : 'btn--primary'}" id="follow-btn" type="button" aria-pressed="${Boolean(user.following)}">${user.following ? 'Seguindo' : 'Seguir'}</button>`
           : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('profile.html?handle=' + user.handle.replace(/^@/, ''))}">Entrar para seguir</a>`}</div>`;
 
@@ -289,23 +289,40 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
-/* Bloco "Spotify" do próprio perfil; sem as variáveis no servidor (available=false) nada aparece. */
+/* Spotify no próprio perfil: botão discreto para conectar e, conectado, a aba "Spotify" (carrega ao abrir).
+   Sem as variáveis no servidor (available=false) nada aparece. */
 async function renderSpotifyBox() {
-  const box = document.getElementById('spotify-box');
-  if (!box) return;
+  const tab = document.getElementById('spotify-tab');
+  const connect = document.getElementById('spotify-connect');
   let status;
   try { status = await Api.spotifyStatus(); } catch { return; }
-  if (!status.available) { box.hidden = true; return; }
-  box.innerHTML = status.connected
-    ? `<p>Spotify: <strong>Conectado${status.displayName ? ` como ${escapeHTML(status.displayName)}` : ''}</strong></p><button class="btn btn--ghost btn--sm" type="button" id="spotify-disconnect">Desconectar</button>`
-    : '<p>Conecte o Spotify para receber sugestões do que você anda ouvindo.</p><a class="btn btn--primary btn--sm" href="/api/spotify/connect">Conectar Spotify</a>';
-  box.hidden = false;
-  document.getElementById('spotify-disconnect')?.addEventListener('click', async ({ currentTarget: button }) => {
+  if (!status.available) return;
+  if (!status.connected) { connect.hidden = false; return; }
+  tab.hidden = false;
+  tab.addEventListener('click', () => loadSpotifyPanel(status), { once: true });
+  if (tab.classList.contains('is-active')) loadSpotifyPanel(status);
+}
+
+async function loadSpotifyPanel(status) {
+  const panel = document.getElementById('spotify-panel');
+  panel.innerHTML = '<p role="status">Carregando…</p>';
+  let body;
+  try {
+    const items = (await Api.spotifyRecent()).items || [];
+    body = items.length
+      ? `<ul class="spotify-recent">${items.map(t => `<li><a href="${t.albumId ? `album.html?id=${encodeURIComponent(t.albumId)}` : `search.html?q=${encodeURIComponent(t.searchQuery)}`}"><img src="${escapeHTML(encodeURI(t.cover))}" alt="Capa de ${escapeHTML(t.albumTitle)}" width="40" height="40" loading="lazy"><span class="spotify-recent__text"><strong>${escapeHTML(t.trackTitle)}</strong><small>${escapeHTML(t.artist)} em ${escapeHTML(t.albumTitle)}</small></span><time datetime="${escapeHTML(t.playedAt)}">${escapeHTML(relativeTime(t.playedAt))}</time></a></li>`).join('')}</ul>`
+      : '<p class="empty-state">Nenhuma faixa recente com capa.</p>';
+  } catch (error) {
+    body = `<p class="empty-state">${escapeHTML(errorMessage(error))}</p>`;
+  }
+  panel.innerHTML = `<h2 class="spotify-recent__title">Ouvidos recentemente</h2>${body}
+    <p class="spotify-foot">Conectado${status.displayName ? ` como ${escapeHTML(status.displayName)}` : ''}. <button class="stat-btn" type="button" id="spotify-disconnect">Desconectar</button></p>`;
+  document.getElementById('spotify-disconnect').addEventListener('click', async ({ currentTarget: button }) => {
     button.disabled = true;
     try {
       await Api.disconnectSpotify();
       showToast('Spotify desconectado.');
-      renderSpotifyBox();
+      location.reload();
     } catch (error) {
       showToast(errorMessage(error), 'error');
       button.disabled = false;

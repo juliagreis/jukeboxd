@@ -573,13 +573,15 @@ function setupTabs(tablist, { region = null, onChange = null, initial = null } =
     if (focus) tab.focus();
     if (notify && onChange) onChange(tab);
   }
-  tabs.forEach((tab, index) => {
+  tabs.forEach(tab => {
     tab.addEventListener('click', () => select(tab));
     tab.addEventListener('keydown', event => {
       const move = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' }[event.key];
       if (move === undefined) return;
       event.preventDefault();
-      const next = move === 'first' ? tabs[0] : move === 'last' ? tabs[tabs.length - 1] : tabs[(index + move + tabs.length) % tabs.length];
+      const live = tabs.filter(t => !t.hidden); // abas ocultas (ex.: Spotify sem conexão) ficam fora da navegação
+      const at = live.indexOf(tab);
+      const next = move === 'first' ? live[0] : move === 'last' ? live[live.length - 1] : live[(at + move + live.length) % live.length];
       if (region) { tabs.forEach(t => { t.tabIndex = t === next ? 0 : -1; }); next.focus(); }
       else select(next, { focus: true });
     });

@@ -450,35 +450,77 @@ test.describe('Spotify', () => {
     return route.fulfill({ json: { data: [] } });
   });
 
-  test('perfil mostra Conectar quando disponível e não conectado', async ({ page }) => {
+  test('perfil mostra o botão Conectar discreto quando disponível e não conectado', async ({ page }) => {
     await mockApi(page, { '/api/spotify/status': { available: true, connected: false, displayName: null } });
     await page.goto('/profile.html?spotify=conectado');
     await expect(page.getByRole('link', { name: 'Conectar Spotify' })).toHaveAttribute('href', '/api/spotify/connect');
+    await expect(page.getByRole('tab', { name: 'Spotify' })).toBeHidden();
     await expect(page.getByText('Spotify conectado.')).toBeVisible();
     await expect(page).toHaveURL(/\/profile\.html$/);
   });
 
-  test('perfil sem Spotify configurado não mostra o bloco', async ({ page }) => {
+  test('perfil sem Spotify configurado não mostra botão nem aba', async ({ page }) => {
     await mockApi(page, { '/api/spotify/status': { available: false, connected: false, displayName: null } });
     await page.goto('/profile.html');
     await expect(page.getByRole('heading', { name: 'Marina' })).toBeVisible();
-    await expect(page.locator('#spotify-box')).toBeHidden();
-    await expect(page.getByRole('link', { name: 'Conectar Spotify' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Spotify' })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Conectar Spotify' })).toBeHidden();
   });
 
-  test('home mostra Do seu Spotify com as sugestões', async ({ page }) => {
+  test('perfil conectado tem a aba Spotify com os ouvidos recentemente', async ({ page }) => {
+    await mockApi(page, {
+      '/api/spotify/status': { available: true, connected: true, displayName: 'Marina no Spotify' },
+      '/api/spotify/recent': { items: [
+        { trackTitle: 'Faixa Um', artist: 'Banda Exemplo', albumTitle: 'Disco de Teste', cover: '/images/cover-placeholder.svg', playedAt: new Date().toISOString(), albumId: 'album-1', searchQuery: 'Disco de Teste Banda Exemplo' },
+        { trackTitle: 'Faixa Dois', artist: 'Outra Banda', albumTitle: 'Fora', cover: '/images/cover-placeholder.svg', playedAt: new Date().toISOString(), albumId: null, searchQuery: 'Fora Outra Banda' },
+      ] },
+    });
+    await page.goto('/profile.html');
+    await expect(page.getByRole('link', { name: 'Conectar Spotify' })).toBeHidden();
+    await page.getByRole('tab', { name: 'Spotify' }).click();
+    await expect(page.getByRole('heading', { name: 'Ouvidos recentemente' })).toBeVisible();
+    const rows = page.locator('.spotify-recent li a');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toHaveAttribute('href', 'album.html?id=album-1');
+    await expect(rows.nth(1)).toHaveAttribute('href', 'search.html?q=Fora%20Outra%20Banda');
+    await expect(page.getByText('Conectado como Marina no Spotify.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Desconectar' })).toBeVisible();
+  });
+
+  test('aba Spotify mostra mensagem simples quando a API falha', async ({ page }) => {
+    await page.route('**/api/spotify/recent', route => route.fulfill({ status: 502, json: { error: 'Spotify indisponível agora.' } }));
+    await mockApi(page, { '/api/spotify/status': { available: true, connected: true, displayName: null } });
+    await page.goto('/profile.html');
+    await page.getByRole('tab', { name: 'Spotify' }).click();
+    await expect(page.locator('#spotify-panel .empty-state')).toBeVisible();
+  });
+
+  test('home mostra a fileira discreta do Spotify só com capas', async ({ page }) => {
+    const cover = 'https://coverartarchive.org/release-group/x/front-250';
     await mockApi(page, {
       '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
       '/api/spotify/suggestions': {
-        toRate: [album, { title: 'Fora do Catálogo', artist: 'Outra Banda', cover: '/images/cover-placeholder.svg', searchQuery: 'Fora do Catálogo Outra Banda' }],
-        fromTopArtists: [{ ...album, id: 'album-2', title: 'Outro Disco' }],
+        toRate: [{ ...album, cover }, { title: 'Fora do Catálogo', artist: 'Outra Banda', cover, searchQuery: 'Fora do Catálogo Outra Banda' }, { title: 'Sem Capa', artist: 'X', cover: '/images/cover-placeholder.svg', searchQuery: 'Sem Capa X' }],
+        fromTopArtists: [{ ...album, id: 'album-2', title: 'Outro Disco', cover }],
       },
     });
     await page.goto('/index.html');
     await expect(page.getByRole('heading', { name: 'Do seu Spotify' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Você ouviu, que tal avaliar?' })).toBeVisible();
-    await expect(page.locator('#spotify-to-rate-grid a').first()).toHaveAttribute('href', 'album.html?id=album-1');
-    await expect(page.locator('#spotify-to-rate-grid a').nth(1)).toHaveAttribute('href', 'search.html?q=Fora%20do%20Cat%C3%A1logo%20Outra%20Banda');
-    await expect(page.locator('#spotify-top-grid .album-tile__title')).toHaveText('Outro Disco');
+    await expect(page.getByText('ouvidos e ainda sem nota')).toBeVisible();
+    const tiles = page.locator('#spotify-row a');
+    await expect(tiles).toHaveCount(3);
+    await expect(tiles.first()).toHaveAttribute('href', 'album.html?id=album-1');
+    await expect(tiles.nth(1)).toHaveAttribute('href', 'search.html?q=Fora%20do%20Cat%C3%A1logo%20Outra%20Banda');
+    await expect(tiles.nth(2).locator('span')).toHaveText('Outro Disco');
+  });
+
+  test('home esconde a seção quando não há itens com capa', async ({ page }) => {
+    await mockApi(page, {
+      '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
+      '/api/spotify/suggestions': { toRate: [{ title: 'Sem Capa', artist: 'X', cover: '/images/cover-placeholder.svg', searchQuery: 'x' }], fromTopArtists: [] },
+    });
+    await page.goto('/index.html');
+    await expect(page.getByRole('heading', { name: 'Atividade recente' })).toBeVisible();
+    await expect(page.locator('#spotify-section')).toBeHidden();
   });
 });
