@@ -15,12 +15,12 @@ defmodule JukeboxdWeb.Endpoint do
 
   # Estáticos servidos de "priv/static". Com `gzip: true` o Plug.Static entrega o arquivo `.gz` ao lado
   # do original quando o navegador aceita (`sh scripts/sync-static.sh` gera os `.gz`).
-  # css/js/imagens: cache de 1 dia; as páginas HTML sempre revalidam, para um deploy aparecer logo.
+  # css/js/imagens: cache de 10 min (sem versão no nome, um cache longo deixaria JS velho depois do deploy); as páginas HTML sempre revalidam, para um deploy aparecer logo.
   plug(Plug.Static,
     at: "/",
     from: :jukeboxd,
     gzip: true,
-    cache_control_for_etags: "public, max-age=86400",
+    cache_control_for_etags: "public, max-age=600",
     only: ~w(favicon.ico robots.txt),
     only_matching: ~w(css js images fonts)
   )
