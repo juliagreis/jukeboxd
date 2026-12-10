@@ -7,6 +7,7 @@ defmodule Jukeboxd.Catalog do
   """
 
   import Ecto.Query, warn: false
+  require Logger
 
   alias Jukeboxd.Repo
   alias Jukeboxd.Pagination
@@ -169,7 +170,7 @@ defmodule Jukeboxd.Catalog do
   end
 
   def search_tracks(query, limit \\ 30, page \\ 1, sort \\ "relevance") do
-    pattern = "%" <> String.replace(query || "", ["\\", "%", "_"], fn c -> "\\" <> c end) <> "%"
+    pattern = like_pattern(query || "")
     {limit, offset} = Pagination.limit_offset(%{"limit" => limit, "page" => page})
 
     ordering =
@@ -182,7 +183,7 @@ defmodule Jukeboxd.Catalog do
       from(t in Track,
         join: a in assoc(t, :album),
         join: ar in assoc(a, :artist),
-        where: ilike(t.title, ^pattern),
+        where: like(fragment("lower(?)", t.title), ^pattern),
         order_by: ^ordering,
         limit: ^limit,
         offset: ^offset,
@@ -251,17 +252,9 @@ defmodule Jukeboxd.Catalog do
     |> Repo.all()
   end
 
-  @doc """
-  Busca no banco. Na primeira página de cada termo, importa antes os resultados do MusicBrainz
-  (no máximo uma vez a cada 24h por termo), para o catálogo crescer com o que as pessoas buscam.
-  Se o MusicBrainz falhar, responde só com o que já está no banco.
-  """
+  @doc "Busca só no banco local, sem tocar no MusicBrainz."
   def search(params) do
     query = String.trim(params["q"] || "")
-
-    if query != "" and params["page"] in [nil, "", "1", 1] do
-      maybe_import_remote_search(query)
-    end
 
     %{
       albums: list_albums(params),
@@ -269,13 +262,58 @@ defmodule Jukeboxd.Catalog do
     }
   end
 
-  defp maybe_import_remote_search(query) do
-    Cachex.fetch(:jukeboxd_cache, {:music_brainz_search, String.downcase(query)}, fn _ ->
-      case remote_search(query, 100) do
-        {:ok, found} -> {:commit, length(found), expire: :timer.hours(24)}
-        :error -> {:ignore, 0}
+  @doc """
+  Garante a importação do termo no MusicBrainz em segundo plano (no máximo uma vez a cada 24h por
+  termo normalizado e nunca duas em paralelo). Devolve `true` enquanto a importação está rodando.
+  """
+  def import_remote_search(query) do
+    key = {:music_brainz_search, normalize_term(query)}
+
+    # o marcador expira sozinho se a tarefa morrer sem gravar o resultado
+    case Cachex.fetch(:jukeboxd_cache, key, fn _ ->
+           {:commit, :running, expire: :timer.minutes(3)}
+         end) do
+      {:commit, :running} ->
+        Task.Supervisor.start_child(Jukeboxd.TaskSupervisor, fn ->
+          run_remote_import(key, query)
+        end)
+
+        true
+
+      {:ok, :running} ->
+        true
+
+      _ ->
+        false
+    end
+  end
+
+  defp run_remote_import(key, query) do
+    ttl =
+      try do
+        case remote_search(query, 100) do
+          {:ok, _} -> :timer.hours(24)
+          :error -> :timer.minutes(5)
+        end
+      rescue
+        e ->
+          Logger.warning("importação MusicBrainz falhou: #{Exception.message(e)}")
+          :timer.minutes(5)
+      catch
+        kind, reason ->
+          Logger.warning("importação MusicBrainz falhou: #{inspect({kind, reason})}")
+          :timer.minutes(5)
       end
-    end)
+
+    Cachex.put(:jukeboxd_cache, key, :done, expire: ttl)
+  end
+
+  defp normalize_term(query) do
+    query
+    |> String.trim()
+    |> String.downcase()
+    |> :unicode.characters_to_nfd_binary()
+    |> String.replace(~r/\p{Mn}/u, "")
   end
 
   def sync_release_group(mbid), do: Sync.sync_release_group(mbid)
@@ -343,7 +381,8 @@ defmodule Jukeboxd.Catalog do
     where(
       query,
       [album: a, artist: ar],
-      ilike(a.title, ^pattern) or ilike(ar.name, ^pattern)
+      like(fragment("lower(?)", a.title), ^pattern) or
+        like(fragment("lower(?)", ar.name), ^pattern)
     )
   end
 
@@ -389,7 +428,7 @@ defmodule Jukeboxd.Catalog do
 
   defp filter_artist_name(query, q) when is_binary(q) and q != "" do
     pattern = like_pattern(q)
-    where(query, [ar], ilike(ar.name, ^pattern))
+    where(query, [ar], like(fragment("lower(?)", ar.name), ^pattern))
   end
 
   defp filter_artist_name(query, _), do: query
@@ -444,6 +483,6 @@ defmodule Jukeboxd.Catalog do
   # escapa %, _ e \ para que o termo digitado não vire curinga do LIKE
   defp like_pattern(term) do
     escaped = String.replace(term, ["\\", "%", "_"], fn char -> "\\" <> char end)
-    "%" <> escaped <> "%"
+    "%" <> String.downcase(escaped) <> "%"
   end
 end

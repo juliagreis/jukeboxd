@@ -162,7 +162,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (current) {
       document.getElementById('feed-heading').textContent = 'Novidades de quem você segue';
-      feedEl.innerHTML = groupFeed(activities).map(a => feedItemHTML(a, true)).join('');
+      // 15 novidades por vez; "Ver mais" mostra as próximas 15
+      const items = groupFeed(activities);
+      let shown = 0;
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn btn--ghost feed-more';
+      more.textContent = 'Ver mais';
+      const showMore = () => {
+        feedEl.insertAdjacentHTML('beforeend', items.slice(shown, shown + 15).map(a => feedItemHTML(a, true)).join(''));
+        shown += 15;
+        more.hidden = shown >= items.length;
+      };
+      feedEl.innerHTML = '';
+      showMore();
+      feedEl.after(more);
+      more.addEventListener('click', showMore);
       if (!activities.length) empty(feedEl, 'Ainda não há atividade de pessoas que você segue.');
       feedEl.addEventListener('click', onFeedClick);
     } else {

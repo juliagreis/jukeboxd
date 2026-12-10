@@ -72,6 +72,19 @@ test('busca mostra o álbum encontrado e o estado vazio', async ({ page }) => {
   await expect(page.getByText(/Nenhum resultado em álbuns/)).toBeVisible();
 });
 
+test('busca mostra aviso de importação e atualiza a lista quando chegam novos resultados', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/search*', route => {
+    calls += 1;
+    const albums = calls < 2 ? [] : [{ id: 'novo-1', title: 'Álbum Importado', artist: 'Quem Importa', year: 2020, genre: '', cover: '', rating: 0, ratingsCount: 0 }];
+    return route.fulfill({ json: { data: { albums }, page: 1, hasMore: false, nextCursor: null, importing: calls < 2 } });
+  });
+  await page.goto('/search.html?q=importar');
+  await expect(page.getByText('Buscando mais resultados no MusicBrainz…')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Álbum Importado/ })).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText('Buscando mais resultados no MusicBrainz…')).toBeHidden();
+});
+
 test('login avisa quando e-mail ou senha estão errados', async ({ page }) => {
   await page.goto('/login.html');
   await page.locator('#email').fill('marina@example.com');
@@ -96,6 +109,24 @@ test.describe('início logado', () => {
     id: 'a1', actor: bia, verb: 'reviewed', targetType: 'review', targetId: 'review-9', insertedAt: new Date().toISOString(),
     metadata: { ...meta, excerpt: 'x'.repeat(250) }, review: { id: 'review-9', likesCount: 2, commentsCount: 0, liked: false },
   }];
+
+  test('feed mostra 15 novidades e Ver mais traz as próximas', async ({ page }) => {
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      ...feed[0], id: `a${i}`, targetId: `review-${i}`, review: { ...feed[0].review, id: `review-${i}` },
+    }));
+    await page.route('**/api/**', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user } });
+      if (pathname === '/api/feed') return route.fulfill({ json: { data: many, nextCursor: null } });
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto('/index.html');
+    await expect(page.locator('#feed-list .feed-item')).toHaveCount(15);
+    await page.getByRole('button', { name: 'Ver mais' }).click();
+    await expect(page.locator('#feed-list .feed-item')).toHaveCount(20);
+    await expect(page.getByRole('button', { name: 'Ver mais' })).toBeHidden();
+  });
 
   test('feed mostra trecho da resenha, estrelas e Curtir', async ({ page }) => {
     const calls = [];

@@ -14,6 +14,13 @@ document.addEventListener('DOMContentLoaded', () => {
   resultsEl.setAttribute('aria-live', 'polite');
   resultsEl.tabIndex = -1;
   let requestId = 0;
+  let lastHtml = '';
+  const importNote = document.createElement('p');
+  importNote.className = 'result-row__meta';
+  importNote.setAttribute('role', 'status');
+  importNote.hidden = true;
+  importNote.textContent = 'Buscando mais resultados no MusicBrainz…';
+  resultsEl.before(importNote);
 
   const sortOptions = {
     albums: [['relevance', 'Relevância'], ['rating', 'Mais bem avaliados'], ['year', 'Mais recentes']],
@@ -63,9 +70,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   form.addEventListener('submit', e => { e.preventDefault(); state.query = input.value.trim(); state.page = 1; render(); });
 
-  async function render() {
+  // `retry` > 0 é uma nova tentativa silenciosa: mantém a lista na tela até chegar algo diferente.
+  async function render(retry = 0) {
     const id = ++requestId;
-    resultsEl.innerHTML = '<p class="empty-state" role="status">Buscando…</p>';
+    if (retry === 0) {
+      importNote.hidden = true;
+      lastHtml = '';
+      resultsEl.innerHTML = '<p class="empty-state" role="status">Buscando…</p>';
+    }
     try {
       const response = await Api.search({ q: state.query, type: state.tab, genre: state.tab === 'albums' ? state.genre : '', year: state.tab === 'albums' ? state.year : '', sort: state.sort, page: state.page, limit: 30 });
       if (id !== requestId) return;
@@ -77,12 +89,19 @@ document.addEventListener('DOMContentLoaded', () => {
         users: a => `<a class="result-row" href="profile.html?handle=${encodeURIComponent(a.handle)}">${avatarHTML(a, 56)}<div><div class="result-row__title">${escapeHTML(a.name)}</div><div class="result-row__meta">${escapeHTML(a.handle)}</div></div></a>`,
         lists: a => `<a class="result-row" href="list-detail.html?id=${encodeURIComponent(a.id)}"><div class="cover">${a.cover ? `<img src="${escapeHTML(a.cover)}" alt="" loading="lazy">` : `<span aria-hidden="true">${icon('music')}</span>`}</div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${plural(a.itemsCount || 0, 'álbum', 'álbuns')}, ${plural(a.likesCount || 0, 'curtida')}</div></div></a>`
       };
-      resultsEl.innerHTML = values.map(templates[state.tab]).join('');
+      let html = values.map(templates[state.tab]).join('');
       if (!values.length) {
         const labels = { albums: 'álbuns', songs: 'faixas', artists: 'artistas', users: 'usuários', lists: 'listas' };
-        resultsEl.innerHTML = `<div class="card" style="padding:40px;text-align:center;color:var(--text-muted)">Nenhum resultado em ${labels[state.tab]}${state.query ? ` para “${escapeHTML(state.query)}”` : ''}.</div>`;
+        html = `<div class="card" style="padding:40px;text-align:center;color:var(--text-muted)">Nenhum resultado em ${labels[state.tab]}${state.query ? ` para “${escapeHTML(state.query)}”` : ''}.</div>`;
       }
-      resultsEl.insertAdjacentHTML('beforeend', `<nav class="search-pagination" aria-label="Paginação dos resultados"><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Anterior</button><span aria-live="polite">Página ${state.page}</span><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page + 1}" ${response.hasMore ? '' : 'disabled'}>Próxima</button></nav>`);
+      html += `<nav class="search-pagination" aria-label="Paginação dos resultados"><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Anterior</button><span aria-live="polite">Página ${state.page}</span><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page + 1}" ${response.hasMore ? '' : 'disabled'}>Próxima</button></nav>`;
+      const changed = html !== lastHtml;
+      if (changed) resultsEl.innerHTML = html;
+      lastHtml = html;
+      const again = response.importing && retry < 8; // até ~20 s: o MusicBrainz no Render leva 10 a 20 s
+      importNote.hidden = !again;
+      if (again) setTimeout(() => { if (id === requestId) render(retry + 1); }, 2500);
+      if (!changed) return;
       resultsEl.querySelectorAll('[data-search-page]').forEach((button) => button.addEventListener('click', () => {
         if (button.disabled) return;
         state.page = Number(button.dataset.searchPage);
@@ -92,7 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }));
     } catch (error) {
       if (id === requestId) resultsEl.innerHTML = `<div class="card" role="alert" style="padding:32px;text-align:center">${escapeHTML(error.message || 'Falha ao buscar.')} <button class="btn btn--ghost" id="retry-search">Tentar novamente</button></div>`;
-      document.getElementById('retry-search')?.addEventListener('click', render);
+      document.getElementById('retry-search')?.addEventListener('click', () => render());
     }
   }
   render();
