@@ -140,7 +140,7 @@ defmodule Jukeboxd.Spotify do
   def recent(user_id) do
     with %Connection{} = conn <- get_connection(user_id) || {:error, :not_connected},
          {:ok, {_, _, tracks}} <- spotify_data(conn) do
-      names = tracks |> Enum.map(&artist_key(&1.artist)) |> Enum.uniq()
+      names = tracks |> Enum.map(& &1.artist) |> Enum.uniq()
 
       catalog = catalog_albums(names)
 
@@ -250,7 +250,9 @@ defmodule Jukeboxd.Spotify do
   defp match_catalog(user_id, listened, top_artists) do
     listened = Enum.uniq_by(listened, &{normalize(&1.title), artist_key(&1.artist)})
     top_keys = top_artists |> Enum.filter(&is_binary/1) |> Enum.map(&artist_key/1)
-    names = Enum.uniq(Enum.map(listened, &artist_key(&1.artist)) ++ top_keys)
+
+    names =
+      Enum.uniq(Enum.map(listened, & &1.artist) ++ Enum.filter(top_artists, &is_binary/1))
 
     catalog = catalog_albums(names)
 
@@ -336,27 +338,48 @@ defmodule Jukeboxd.Spotify do
     end)
   end
 
-  # Álbuns cujo artista (normalizado como `squash/1`) bate com algum dos `names` (ver same_artist?).
-  # Filtra a tabela de artistas primeiro e só depois carrega os álbuns deles: normalizar o artista
-  # de cada álbum do catálogo levava dezenas de segundos com milhares de álbuns importados.
+  # Álbuns de artistas do catálogo que batem com algum dos `names` (nomes como vêm do Spotify).
+  # O banco só pré-filtra com `lower(name) LIKE '%palavra%'`, que usa o índice trigram de artists; a
+  # regra exata (sem acento, "&", nomes curtos) fica em same_artist?/2. Normalizar o nome de cada
+  # artista no SQL passava de 15 s com o catálogo importado do MusicBrainz.
   defp catalog_albums(names) do
-    names = Enum.reject(names, &(&1 == ""))
+    keys = names |> Enum.map(&artist_key/1) |> Enum.reject(&(&1 == "")) |> Enum.uniq()
 
-    artist_ids =
-      Repo.all(
-        from(ar in Artist,
-          where:
-            fragment(
-              "EXISTS (SELECT 1 FROM unnest(?::text[]) n, LATERAL (SELECT trim(regexp_replace(replace(immutable_unaccent(lower(?)), '&', ' e '), '[^[:alnum:]]+', ' ', 'g')) AS key) k WHERE k.key <> '' AND (n = k.key OR (length(n) >= 4 AND length(k.key) >= 4 AND (strpos(n, k.key) > 0 OR strpos(k.key, n) > 0))))",
-              ^names,
-              ar.name
-            ),
-          select: ar.id
-        )
-      )
+    # uma palavra por nome (a mais longa) basta para o pré-filtro: "Menos é Mais" acha "Menos & Mais"
+    patterns =
+      names
+      |> Enum.flat_map(&String.split(&1, ~r/\s*(?:,|&|\+|\bfeat\.?|\bft\.)\s*/iu, trim: true))
+      |> Enum.map(fn part ->
+        part
+        |> String.downcase()
+        |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
+        |> Enum.max_by(&String.length/1, fn -> "" end)
+      end)
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.uniq()
 
-    Repo.all(from(a in Album, where: a.artist_id in ^artist_ids, preload: :artist))
+    if patterns == [] do
+      []
+    else
+      like =
+        Enum.reduce(patterns, false, fn pattern, acc ->
+          dynamic([ar], ^acc or like(fragment("lower(?)", ar.name), ^"%#{escape_like(pattern)}%"))
+        end)
+
+      artist_ids =
+        from(ar in Artist, where: ^like, select: {ar.id, ar.name})
+        |> Repo.all()
+        |> Enum.filter(fn {_id, name} ->
+          key = artist_key(name)
+          Enum.any?(keys, &same_artist?(key, &1))
+        end)
+        |> Enum.map(&elem(&1, 0))
+
+      Repo.all(from(a in Album, where: a.artist_id in ^artist_ids, preload: :artist))
+    end
   end
+
+  defp escape_like(text), do: String.replace(text, ~r/[\\%_]/u, "\\\\\\0")
 
   defp expires_at(body) do
     DateTime.utc_now()
