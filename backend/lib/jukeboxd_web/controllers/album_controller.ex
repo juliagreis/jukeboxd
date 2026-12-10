@@ -21,6 +21,14 @@ defmodule JukeboxdWeb.AlbumController do
 
   defp home_launches(params), do: params
 
+  @doc "GET /api/covers/:mbid: redireciona para a capa da Deezer, ou para o placeholder."
+  def cover(conn, %{"mbid" => mbid}) do
+    case Catalog.deezer_cover_for(mbid) do
+      nil -> redirect(conn, to: "/images/cover-placeholder.svg")
+      url -> redirect(conn, external: url)
+    end
+  end
+
   @doc "GET /api/genres"
   def genres(conn, _params), do: json(conn, %{data: Catalog.list_genres()})
 
@@ -28,6 +36,7 @@ defmodule JukeboxdWeb.AlbumController do
   def show(conn, %{"id" => id}) do
     with {:ok, album} <- Catalog.fetch_album(id),
          {:ok, album} <- Catalog.ensure_synced(album) do
+      album = Catalog.ensure_cover(album)
       extras = viewer_extras(conn.assigns.current_user, album)
       json(conn, %{data: Serializers.album(album, extras)})
     end

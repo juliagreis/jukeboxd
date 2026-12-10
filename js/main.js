@@ -271,12 +271,14 @@ function buildRatingInput(container, initial = 0, onChange = () => {}, label = '
   };
 }
 
-/* Capa que não carrega (o Cover Art Archive não tem capa para todo álbum) vira o placeholder local. */
+/* Capa que não carrega: a do Cover Art Archive tenta antes a da Deezer (/api/covers/:mbid
+   redireciona para ela ou para o placeholder); qualquer outra vira o placeholder local. */
 document.addEventListener('error', (event) => {
   const img = event.target;
-  if (!(img instanceof HTMLImageElement) || img.dataset.fallback) return;
-  img.dataset.fallback = '1';
-  img.src = /avatar/i.test(img.currentSrc || img.src) ? 'images/avatar-placeholder.svg' : 'images/cover-placeholder.svg';
+  if (!(img instanceof HTMLImageElement) || img.dataset.fallback === 'done') return;
+  const caa = !img.dataset.fallback && /coverartarchive\.org\/release-group\/([0-9a-f-]{36})\//i.exec(img.currentSrc || img.src);
+  img.dataset.fallback = caa ? 'deezer' : 'done';
+  img.src = caa ? `/api/covers/${caa[1]}` : /avatar/i.test(img.currentSrc || img.src) ? 'images/avatar-placeholder.svg' : 'images/cover-placeholder.svg';
 }, true);
 
 /* ---- ícones (iconmcp, contorno 1.5) ---------------------------------------
@@ -342,12 +344,11 @@ function lockPage(container, next, message, keep = '') {
 const thumbCover = url => String(url || '').replace('/front-500', '/front-250');
 
 function albumTileHTML(album) {
-  // encodeURIComponent não escapa o apóstrofo, que fecharia a string JS do onerror
   const safeId = encodeURIComponent(String(album.id)).replace(/'/g, '%27');
   const fallback = 'images/cover-placeholder.svg';
   return `
   <a class="album-tile" href="${album.href ? escapeHTML(album.href) : `album.html?id=${safeId}`}">
-    <div class="cover"><img src="${escapeHTML(encodeURI(thumbCover(album.cover) || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" width="500" height="500" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${fallback}'"></div>
+    <div class="cover"><img src="${escapeHTML(encodeURI(thumbCover(album.cover) || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" width="500" height="500" loading="lazy" decoding="async"></div>
     <div class="album-tile__title">${escapeHTML(album.title)}</div>
     <div class="album-tile__artist">${escapeHTML(album.artist)}</div>
     ${album.recommendationReason ? `<div class="album-tile__reason">${escapeHTML(album.recommendationReason)}</div>` : ''}

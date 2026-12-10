@@ -56,6 +56,7 @@ defmodule JukeboxdWeb.Router do
     get("/search", SearchController, :index)
     get("/albums", AlbumController, :index)
     get("/albums/:id", AlbumController, :show)
+    get("/covers/:mbid", AlbumController, :cover)
     get("/albums/:id/tracks", AlbumController, :tracks)
     get("/albums/:id/related", AlbumController, :related)
     get("/albums/:id/friends", AlbumController, :friends)

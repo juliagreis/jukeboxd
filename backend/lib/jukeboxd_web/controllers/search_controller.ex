@@ -33,8 +33,9 @@ defmodule JukeboxdWeb.SearchController do
   end
 
   defp fetch_results("albums", _conn, paged_params, _query, sort, _limit, _page) do
-    Catalog.search(Map.put(paged_params, "sort", album_sort(sort))).albums
-    |> Enum.map(&Serializers.album/1)
+    albums = Catalog.search(Map.put(paged_params, "sort", album_sort(sort))).albums
+    Catalog.ensure_covers_async(albums)
+    Enum.map(albums, &Serializers.album/1)
   end
 
   defp fetch_results("artists", _conn, paged_params, query, sort, _limit, _page) do

@@ -124,4 +124,34 @@ defmodule JukeboxdWeb.SearchImportTest do
            |> json_response(200)
            |> Map.fetch!("importing") == false
   end
+
+  test "sem capa no Cover Art Archive, grava a da Deezer", %{conn: conn} do
+    term = "so na deezer #{System.unique_integer([:positive])}"
+    stub(Jukeboxd.MusicBrainzMock, :cover_exists?, fn _ -> {:ok, false} end)
+
+    stub(Jukeboxd.MusicBrainzMock, :search_release_groups, fn _q, _o ->
+      {:ok, %{"release-groups" => [group("rg-dz", term)]}}
+    end)
+
+    stub(Jukeboxd.DeezerMock, :search_albums, fn ^term, "Duo Teste" ->
+      {:ok,
+       [
+         %{
+           "title" => term,
+           "artist" => %{"name" => "Duo Teste"},
+           "cover_xl" => "https://dz/c.jpg"
+         }
+       ]}
+    end)
+
+    conn |> get("/api/search", %{"q" => term}) |> json_response(200)
+    wait_done(term)
+
+    assert Enum.any?(1..100, fn _ ->
+             match?(
+               %{cover_url: "https://dz/c.jpg"},
+               Jukeboxd.Repo.get_by(Jukeboxd.Catalog.Album, title: term)
+             ) or (Process.sleep(20) && false)
+           end)
+  end
 end

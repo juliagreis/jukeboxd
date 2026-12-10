@@ -8,7 +8,7 @@ defmodule Jukeboxd.Catalog.Sync do
   @doc "Lookup completo (traz gêneros e faixas) e marca `synced_at`."
   def sync_release_group(mbid) do
     with {:ok, group} <- Jukeboxd.MusicBrainz.client().release_group(mbid),
-         {:ok, album} <- persist(group, now(), cover_url(group["id"])) do
+         {:ok, album} <- persist(group, now(), cover_url(group)) do
       album = maybe_sync_tracks(album, group["releases"])
       {:ok, Repo.preload(album, :artist, force: true)}
     end
@@ -25,35 +25,47 @@ defmodule Jukeboxd.Catalog.Sync do
              do: {:ok, Repo.preload(album, :artist)}
       end)
 
-    missing =
+    replaced =
       albums
       |> Enum.flat_map(fn
         {:ok, a} -> [a]
         _ -> []
       end)
-      |> missing_cover_ids()
+      |> replace_missing_covers()
 
     Enum.map(albums, fn
-      {:ok, album} -> {:ok, if(album.id in missing, do: %{album | cover_url: nil}, else: album)}
+      {:ok, album} -> {:ok, %{album | cover_url: Map.get(replaced, album.id, album.cover_url)}}
       error -> error
     end)
   end
 
-  defp missing_cover_ids(albums) do
+  # Sem capa no Cover Art Archive: tenta a Deezer; sem nenhuma, grava nil (vira o placeholder).
+  # Devolve %{album_id => nova_capa} só dos álbuns que mudaram.
+  defp replace_missing_covers(albums) do
     albums
-    |> Task.async_stream(&{&1.id, safe_cover_exists(&1.mbid)},
+    |> Task.async_stream(
+      fn album ->
+        case safe_cover_exists(album.mbid) do
+          {:ok, false} ->
+            {album.id, Jukeboxd.Deezer.cover_url(album.title, album.artist && album.artist.name)}
+
+          _ ->
+            :keep
+        end
+      end,
       max_concurrency: 3,
-      timeout: 5_000,
+      timeout: 8_000,
       on_timeout: :kill_task
     )
     |> Enum.flat_map(fn
-      {:ok, {id, {:ok, false}}} ->
-        Repo.update_all(from(a in Album, where: a.id == ^id), set: [cover_url: nil])
-        [id]
+      {:ok, {id, cover}} ->
+        Repo.update_all(from(a in Album, where: a.id == ^id), set: [cover_url: cover])
+        [{id, cover}]
 
       _ ->
         []
     end)
+    |> Map.new()
   end
 
   # um erro na conferência de capa nunca derruba a importação
@@ -65,9 +77,7 @@ defmodule Jukeboxd.Catalog.Sync do
 
   defp persist(group, synced_at, cover_url) do
     artist_data = List.first(group["artist-credit"] || []) || %{}
-
-    artist_name =
-      artist_data["name"] || get_in(artist_data, ["artist", "name"]) || "Artista desconhecido"
+    artist_name = artist_name(group)
 
     artist_mbid = get_in(artist_data, ["artist", "id"])
     year = group["first-release-date"] |> to_string() |> String.slice(0, 4) |> parse_year()
@@ -239,13 +249,19 @@ defmodule Jukeboxd.Catalog.Sync do
 
   defp pick_genre(_), do: nil
 
+  defp artist_name(group) do
+    artist_data = List.first(group["artist-credit"] || []) || %{}
+    artist_data["name"] || get_in(artist_data, ["artist", "name"]) || "Artista desconhecido"
+  end
+
   defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
 
-  # Só grava a capa se o Cover Art Archive a tem (404 -> nil); se ele estiver fora, mantém a URL.
-  defp cover_url(mbid) do
-    case Jukeboxd.MusicBrainz.client().cover_exists?(mbid) do
-      {:ok, false} -> nil
-      _ -> cover_link(mbid)
+  # Capa do Cover Art Archive; se ele não tem (404), a da Deezer ou nil. Se ele estiver fora,
+  # mantém a URL dele.
+  defp cover_url(group) do
+    case Jukeboxd.MusicBrainz.client().cover_exists?(group["id"]) do
+      {:ok, false} -> Jukeboxd.Deezer.cover_url(group["title"], artist_name(group))
+      _ -> cover_link(group["id"])
     end
   end
 

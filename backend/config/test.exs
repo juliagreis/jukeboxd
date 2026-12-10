@@ -33,6 +33,7 @@ config :phoenix,
 config :jukeboxd,
   music_brainz_client: Jukeboxd.MusicBrainzMock,
   spotify_client: Jukeboxd.SpotifyMock,
+  deezer_client: Jukeboxd.DeezerMock,
   public_cache_ttl: 0,
   auth_rate_limit: [ip_limit: 1_000, email_limit: 1_000, scale_ms: 60_000],
   action_rate_limit: [write_limit: 1_000, search_limit: 1_000, scale_ms: 60_000]
