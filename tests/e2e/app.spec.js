@@ -435,13 +435,14 @@ test('dono da lista troca a capa, remove e edita o nome', async ({ page }) => {
     return route.fulfill({ json: { data: [] } });
   });
   await page.goto('/list-detail.html?id=l1');
-  await expect(page.locator('.list-detail-head__art .cover-placeholder')).toBeVisible();
+  // lista vazia e sem capa própria: uma das fotos do projeto
+  await expect(page.locator('.list-detail-head__art img')).toHaveAttribute('src', /^images\/lists\/.+\.jpg$/);
   await page.locator('#list-cover-upload').setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
   await expect(page.getByText('Capa atualizada.')).toBeVisible();
   await expect(page.locator('.list-detail-head__art img')).toHaveAttribute('src', '/images/cover-placeholder.svg');
   await page.getByRole('button', { name: 'Remover capa' }).click();
   await expect(page.getByText('Capa removida.')).toBeVisible();
-  await expect(page.locator('.list-detail-head__art .cover-placeholder')).toBeVisible();
+  await expect(page.locator('.list-detail-head__art img')).toHaveAttribute('src', /^images\/lists\/.+\.jpg$/);
   await page.getByRole('button', { name: 'Editar nome e descrição' }).click();
   await page.getByRole('dialog').locator('[name="title"]').fill('Nome novo');
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
@@ -644,4 +645,26 @@ test('capa quebrada do Cover Art Archive tenta a da Deezer e depois o placeholde
     return seen;
   }, mbid);
   expect(src).toEqual([`https://coverartarchive.org/release-group/${mbid}/front-250`, `/api/covers/${mbid}`, 'images/cover-placeholder.svg']);
+});
+
+test('resumo do ano mostra a prévia, baixa a imagem e oferece atalhos sem o menu do sistema', async ({ page }) => {
+  const stats = { year: 2026, listens: 3, albums: 2, artists: 2, averageRating: 4.5, listensByMonth: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, count: i === 11 ? 3 : 0 })), topGenres: [{ name: 'MPB', pct: 100 }], topAlbums: [], topArtists: [], topRated: [] };
+  await page.route('**/api/**', route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
+    if (pathname === '/api/auth/me') return route.fulfill({ json: { user: { id: 'u1', name: 'Marina', handle: '@marina.a' }, unreadNotifications: 0, spotify: { available: false } } });
+    if (pathname === '/api/me/stats') return route.fulfill({ json: { data: stats } });
+    if (pathname === '/api/me/stats/years') return route.fulfill({ json: { data: [2026] } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: undefined }));
+  await page.goto('/stats.html');
+  await expect(page.locator('#recap-preview')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar imagem' }).click();
+  expect((await download).suggestedFilename()).toBe('jukeboxd-2026.png');
+  await page.getByRole('button', { name: 'Compartilhar' }).click();
+  await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=Meu%202026/);
+  await expect(page.getByRole('button', { name: 'Copiar link' })).toBeVisible();
+  await expect(page.getByText('CSV')).toHaveCount(0);
 });

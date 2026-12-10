@@ -379,6 +379,9 @@
 .list-card__covers{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; border-radius: var(--radius-s); overflow: hidden; }
 .list-card__covers img{ aspect-ratio: 1/1; object-fit: cover; }
 .cover-placeholder{ grid-column: 1 / -1; display: grid; place-items: center; height: 72px; background: var(--surface-raised); color: var(--text-faint); font-size: 1.6rem; }
+.list-mosaic{ grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; width: 100%; aspect-ratio: 16/9; }
+.list-mosaic img{ width: 100%; height: 100%; min-height: 0; object-fit: cover; aspect-ratio: auto; }
+.list-detail-head__art .list-mosaic{ height: 100%; aspect-ratio: 1/1; }
 .list-card .list-cover{ grid-column: 1 / -1; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
 .list-card .cover-placeholder{ height: auto; aspect-ratio: 16/9; }
 .result-row .cover img{ width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
@@ -555,3 +558,12 @@ body.has-dialog{ overflow: hidden; }
 #results{ min-height: 60vh; }
 .mini-list .who a, .mini-list .who .artist-link{ display: inline-block; padding: 4px 0; }
 @media (max-width: 1000px){ #detail-head{ min-height: 560px; } }
+
+/* Resumo do ano: prévia da imagem e ações de baixar e compartilhar */
+.recap-share__preview{ display: grid; place-items: center; aspect-ratio: 4/5; max-height: 320px; margin: 4px auto 16px; border-radius: var(--radius-s); background: var(--bg-alt); overflow: hidden; }
+.recap-share__preview img{ width: 100%; height: 100%; object-fit: contain; }
+.recap-share__note{ padding: 0 20px; font-size: .85rem; color: var(--text-muted); text-align: center; }
+.recap-share__actions{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.recap-share__actions .btn{ display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.recap-share__links{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.recap-share__links .chip{ display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }

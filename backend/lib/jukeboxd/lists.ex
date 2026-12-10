@@ -16,6 +16,31 @@ defmodule Jukeboxd.Lists do
 
   ## Consulta
 
+  @doc """
+  Até 4 capas de álbum por lista, na ordem da lista, para o mosaico do cartão (uma consulta só).
+  Devolve `%{list_id => [url]}`; listas sem álbum com capa ficam de fora.
+  """
+  def preview_covers([]), do: %{}
+
+  def preview_covers(list_ids) do
+    ranked =
+      from(i in ListItem,
+        join: a in assoc(i, :album),
+        where:
+          i.list_id in ^list_ids and not is_nil(a.cover_url) and
+            not like(a.cover_url, "%placeholder%"),
+        select: %{
+          list_id: i.list_id,
+          cover: a.cover_url,
+          rank: over(row_number(), partition_by: i.list_id, order_by: i.position)
+        }
+      )
+
+    from(r in subquery(ranked), where: r.rank <= 4, order_by: [r.list_id, r.rank])
+    |> Repo.all()
+    |> Enum.group_by(& &1.list_id, & &1.cover)
+  end
+
   def list_visible(user, params) do
     base = from(l in List)
 

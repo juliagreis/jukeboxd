@@ -36,101 +36,202 @@ defmodule Jukeboxd.Catalog do
     end
   end
 
+  @doc """
+  Recomendações a partir dos álbuns que a pessoa avaliou bem (4 estrelas ou mais; sem nenhum,
+  3 ou mais; sem notas, o que está no diário). Junta, nesta ordem e sem repetir:
+  1. o que quem também curtiu esses álbuns avaliou bem;
+  2. outros álbuns dos mesmos artistas;
+  3. álbuns dos mesmos gêneros.
+  Completa com os populares. Só álbuns com capa e que a pessoa ainda não avaliou, ouviu ou
+  favoritou. Devolve `[{album, motivo}]`.
+  """
   def recommendations(user_id, limit \\ 6) do
-    album_genres =
-      Repo.all(
-        from(d in DiaryEntry,
-          join: a in Album,
-          on: a.id == d.album_id,
-          where: d.user_id == ^user_id and not is_nil(a.genre),
-          select: a.genre
-        )
-      )
+    seen = seen_album_ids(user_id)
+    liked = liked_albums(user_id)
 
-    track_genres =
-      Repo.all(
-        from(d in DiaryEntry,
-          join: t in assoc(d, :track),
-          join: a in assoc(t, :album),
-          where: d.user_id == ^user_id and not is_nil(a.genre),
-          select: a.genre
-        )
-      )
+    # as duas primeiras fontes entram com até metade da lista cada; o gênero completa
+    half = max(div(limit, 2), 1)
 
-    listened_genres =
-      (album_genres ++ track_genres)
-      |> Enum.frequencies()
-      |> Enum.sort_by(fn {_genre, count} -> -count end)
-      |> Enum.take(4)
-      |> Enum.map(&elem(&1, 0))
+    picks =
+      [
+        {&by_similar_users(&1, user_id, liked), half},
+        {&by_artist(&1, liked), half},
+        {&by_genre(&1, liked), limit}
+      ]
+      |> Enum.reduce([], fn {source, cap}, acc ->
+        room = min(cap, limit - length(acc))
+        taken = seen ++ Enum.map(acc, fn {album, _} -> album.id end)
+        if room > 0, do: acc ++ source.({taken, room}), else: acc
+      end)
 
-    track_listens =
-      Repo.all(
-        from(d in DiaryEntry,
-          join: t in assoc(d, :track),
-          where: d.user_id == ^user_id,
-          select: t.album_id
-        )
-      )
-
-    track_favorites =
-      Repo.all(
-        from(f in Favorite,
-          join: t in assoc(f, :track),
-          where: f.user_id == ^user_id,
-          select: t.album_id
-        )
-      )
-
-    excluded =
-      (Repo.all(
-         from(d in DiaryEntry,
-           where: d.user_id == ^user_id and not is_nil(d.album_id),
-           select: d.album_id
-         )
-       ) ++
-         track_listens ++
-         track_favorites ++
-         Repo.all(
-           from(f in Favorite,
-             where: f.user_id == ^user_id and not is_nil(f.album_id),
-             select: f.album_id
-           )
-         ) ++
-         Repo.all(
-           from(r in Rating,
-             where: r.user_id == ^user_id and not is_nil(r.album_id),
-             select: r.album_id
-           )
-         ))
-      |> Enum.uniq()
-
-    preferred =
-      if listened_genres == [] do
-        []
-      else
-        base_albums()
-        |> where([album: a], a.genre in ^listened_genres and a.id not in ^excluded)
-        |> order_by([album: a], desc_nulls_last: a.rating_avg, desc: a.ratings_count)
-        |> limit(^limit)
-        |> Repo.all()
-        |> Enum.map(fn album -> {album, "Porque você escutou #{album.genre}"} end)
-      end
-
-    if length(preferred) >= limit do
-      preferred
+    if length(picks) >= limit do
+      picks
     else
-      ids = Enum.map(preferred, fn {album, _reason} -> album.id end)
+      taken = seen ++ Enum.map(picks, fn {album, _} -> album.id end)
 
-      fallback =
-        base_albums()
-        |> where([album: a], a.id not in ^(excluded ++ ids))
+      popular =
+        with_cover()
+        |> where([album: a], a.id not in ^taken)
         |> order_by([album: a], desc: a.ratings_count, desc_nulls_last: a.rating_avg)
-        |> limit(^(limit - length(preferred)))
+        |> limit(^(limit - length(picks)))
         |> Repo.all()
-        |> Enum.map(&{&1, "Popular entre os ouvintes do Jukeboxd"})
+        |> Enum.map(&{&1, "Popular no Jukeboxd"})
 
-      preferred ++ fallback
+      picks ++ popular
+    end
+  end
+
+  # notas vão de 1 a 10 (meia estrela); 8 = 4 estrelas
+  defp liked_albums(user_id) do
+    rated = fn min ->
+      Repo.all(
+        from(r in Rating,
+          join: a in Album,
+          on: a.id == r.album_id,
+          join: ar in assoc(a, :artist),
+          where: r.user_id == ^user_id and r.value >= ^min,
+          order_by: [desc: r.value, desc: r.updated_at],
+          limit: 20,
+          select: %{
+            id: a.id,
+            title: a.title,
+            genre: a.genre,
+            artist_id: a.artist_id,
+            artist: ar.name
+          }
+        )
+      )
+    end
+
+    case rated.(8) do
+      [] ->
+        case rated.(6) do
+          [] ->
+            Repo.all(
+              from(d in DiaryEntry,
+                join: a in Album,
+                on: a.id == d.album_id,
+                join: ar in assoc(a, :artist),
+                where: d.user_id == ^user_id,
+                order_by: [desc: d.listened_on],
+                limit: 20,
+                distinct: a.id,
+                select: %{
+                  id: a.id,
+                  title: a.title,
+                  genre: a.genre,
+                  artist_id: a.artist_id,
+                  artist: ar.name
+                }
+              )
+            )
+
+          some ->
+            some
+        end
+
+      best ->
+        best
+    end
+  end
+
+  defp seen_album_ids(user_id) do
+    by_album = fn schema ->
+      from(x in schema,
+        where: x.user_id == ^user_id and not is_nil(x.album_id),
+        select: x.album_id
+      )
+    end
+
+    by_track = fn schema ->
+      from(x in schema,
+        join: t in assoc(x, :track),
+        where: x.user_id == ^user_id,
+        select: t.album_id
+      )
+    end
+
+    [
+      by_album.(Rating),
+      by_album.(DiaryEntry),
+      by_album.(Favorite),
+      by_track.(DiaryEntry),
+      by_track.(Favorite)
+    ]
+    |> Enum.flat_map(&Repo.all/1)
+    |> Enum.uniq()
+  end
+
+  defp with_cover do
+    base_albums()
+    |> where([album: a], not is_nil(a.cover_url) and not like(a.cover_url, "%placeholder%"))
+  end
+
+  defp by_similar_users(_, _user_id, []), do: []
+
+  defp by_similar_users({taken, limit}, user_id, liked) do
+    liked_ids = Enum.map(liked, & &1.id)
+    titles = Map.new(liked, &{&1.id, &1.title})
+
+    # quem deu 4+ estrelas para algum dos mesmos álbuns, e qual desses álbuns em comum
+    peers =
+      Repo.all(
+        from(r in Rating,
+          where: r.album_id in ^liked_ids and r.user_id != ^user_id and r.value >= 8,
+          select: {r.user_id, r.album_id}
+        )
+      )
+      |> Map.new()
+
+    if peers == %{} do
+      []
+    else
+      Repo.all(
+        from(r in Rating,
+          where: r.user_id in ^Map.keys(peers) and r.value >= 8 and r.album_id not in ^taken,
+          group_by: r.album_id,
+          order_by: [desc: count(r.id), desc: avg(r.value)],
+          limit: ^limit,
+          select: {r.album_id, type(fragment("(array_agg(?))[1]", r.user_id), Ecto.UUID)}
+        )
+      )
+      |> then(fn rows ->
+        albums =
+          with_cover()
+          |> where([album: a], a.id in ^Enum.map(rows, &elem(&1, 0)))
+          |> Repo.all()
+          |> Map.new(&{&1.id, &1})
+
+        for {album_id, peer} <- rows, album = albums[album_id] do
+          {album, "Quem curtiu #{titles[peers[peer]]} também curtiu"}
+        end
+      end)
+    end
+  end
+
+  defp by_artist({taken, limit}, liked) do
+    names = Map.new(liked, &{&1.artist_id, &1.artist})
+
+    with_cover()
+    |> where([album: a], a.artist_id in ^Map.keys(names) and a.id not in ^taken)
+    |> order_by([album: a], desc_nulls_last: a.rating_avg, desc_nulls_last: a.release_year)
+    |> limit(^limit)
+    |> Repo.all()
+    |> Enum.map(&{&1, "Mais de #{names[&1.artist_id]}"})
+  end
+
+  defp by_genre({taken, limit}, liked) do
+    by_genre = liked |> Enum.reject(&is_nil(&1.genre)) |> Enum.group_by(& &1.genre)
+
+    if by_genre == %{} do
+      []
+    else
+      with_cover()
+      |> where([album: a], a.genre in ^Map.keys(by_genre) and a.id not in ^taken)
+      |> order_by([album: a], desc_nulls_last: a.rating_avg, desc: a.ratings_count)
+      |> limit(^limit)
+      |> Repo.all()
+      |> Enum.map(&{&1, "Porque você curtiu #{hd(by_genre[&1.genre]).title}"})
     end
   end
 

@@ -211,7 +211,7 @@ else
      [:divide, :portas, :caju, :artloving], 132, "/images/lists/cha-chuva.jpg"},
     {:estreias, :marina, "O pop que mandou em 2026",
      "Os discos de pop que mais tocaram aqui em casa este ano.",
-     [:oliviar, :showgirl, :sombr, :arirang, :artloving], 268, "/images/lists/palco.jpg"},
+     [:oliviar, :showgirl, :sombr, :arirang, :artloving], 268, nil},
     {:synth, :bia, "Pra dançar na cozinha",
      "Reggaeton, corrido tumbado e pop brasileiro para ninguém ficar parado.",
      [:debi, :verano, :dinastia, :equilibrivm], 401, "/images/lists/luzes.jpg"},
@@ -219,7 +219,7 @@ else
      [:manifesto, :molho, :vocesdeus], 87, "/images/lists/estrada.jpg"},
     {:cordas, :theo, "Brasil além do sertanejo",
      "MPB, rap, pop e rock nacional que não podem faltar na estante.",
-     [:portas, :amarelo, :caju, :violeta, :escandalo], 54, "/images/lists/cordas.jpg"},
+     [:portas, :amarelo, :caju, :violeta, :escandalo], 54, nil},
     {:silencio, :marina, "Para ouvir em silêncio",
      "Álbuns que pedem atenção total, sem celular por perto.", [:divide, :portas, :violeta], 19,
      nil}

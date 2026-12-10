@@ -63,10 +63,18 @@
         <div id="genre-bars"></div>
       </div>
 
-      <div class="chart-block card" style="margin-bottom:0">
+      <div class="chart-block card recap-share" style="margin-bottom:0">
         <h3>Resumo do ano</h3>
-        <button class="btn btn--primary btn--block" id="export-btn" type="button">Baixar retrospecto anual (CSV)</button>
-        <button class="btn btn--ghost btn--block" id="share-image-btn" type="button" style="margin-top:10px" disabled>Preparando imagem…</button>
+        <div class="recap-share__preview"><img id="recap-preview" alt="Prévia da imagem do seu ano em música" hidden><p class="recap-share__note" id="recap-note" role="status">Preparando imagem…</p></div>
+        <div class="recap-share__actions">
+          <button class="btn btn--primary" id="download-image-btn" type="button" disabled>Baixar imagem</button>
+          <button class="btn btn--ghost" id="share-btn" type="button" disabled aria-expanded="false" aria-controls="share-links">Compartilhar</button>
+        </div>
+        <div class="recap-share__links" id="share-links" hidden>
+          <a class="chip" id="share-whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="chip" id="share-x" target="_blank" rel="noopener">X</a>
+          <button class="chip" id="share-copy" type="button">Copiar link</button>
+        </div>
       </div>
     </div>
 

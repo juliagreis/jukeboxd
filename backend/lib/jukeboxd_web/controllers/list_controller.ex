@@ -9,7 +9,7 @@ defmodule JukeboxdWeb.ListController do
   @doc "GET /api/lists?filter=all|mine|popular"
   def index(conn, params) do
     lists = Lists.list_visible(conn.assigns.current_user, params)
-    json(conn, %{data: Enum.map(lists, &serialize/1)})
+    json(conn, %{data: serialize_all(lists)})
   end
 
   @doc "GET /api/users/:handle/lists"
@@ -22,7 +22,7 @@ defmodule JukeboxdWeb.ListController do
 
   @doc false
   def by_user_data(owner, viewer),
-    do: %{data: owner.id |> Lists.list_for_user(viewer) |> Enum.map(&serialize/1)}
+    do: %{data: owner.id |> Lists.list_for_user(viewer) |> serialize_all()}
 
   @doc "GET /api/users/:handle/followed-lists: listas que a pessoa segue (só as visíveis para quem pede)"
   def followed_by_user(conn, %{"handle" => handle}) do
@@ -34,7 +34,7 @@ defmodule JukeboxdWeb.ListController do
 
   @doc false
   def followed_data(user, viewer),
-    do: %{data: user.id |> Lists.followed_by(viewer) |> Enum.map(&serialize/1)}
+    do: %{data: user.id |> Lists.followed_by(viewer) |> serialize_all()}
 
   @doc "GET /api/lists/:id: detalhe com os itens ordenados"
   def show(conn, %{"id" => id}) do
@@ -55,8 +55,9 @@ defmodule JukeboxdWeb.ListController do
 
       json(conn, %{
         data:
-          list
-          |> serialize()
+          [list]
+          |> serialize_all()
+          |> hd()
           |> Map.put(:user, Serializers.user(owner))
           |> Map.put(:items, items)
           |> Map.put(:liked, Lists.liked?(list, conn.assigns.current_user))
@@ -180,6 +181,12 @@ defmodule JukeboxdWeb.ListController do
   end
 
   defp normalize_params(params), do: params
+
+  @doc "Serializa listas com `covers` (até 4 capas de álbum) para o mosaico quando não há capa própria."
+  def serialize_all(lists) do
+    covers = lists |> Enum.map(& &1.id) |> Lists.preview_covers()
+    Enum.map(lists, &(&1 |> serialize() |> Map.put(:covers, Map.get(covers, &1.id, []))))
+  end
 
   defp serialize(list),
     do: %{
