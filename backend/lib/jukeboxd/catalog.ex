@@ -170,7 +170,7 @@ defmodule Jukeboxd.Catalog do
   end
 
   def search_tracks(query, limit \\ 30, page \\ 1, sort \\ "relevance") do
-    pattern = like_pattern(query || "")
+    words = words(query || "")
     {limit, offset} = Pagination.limit_offset(%{"limit" => limit, "page" => page})
 
     ordering =
@@ -183,7 +183,7 @@ defmodule Jukeboxd.Catalog do
       from(t in Track,
         join: a in assoc(t, :album),
         join: ar in assoc(a, :artist),
-        where: like(fragment("lower(?)", t.title), ^pattern),
+        where: ^tracks_words(words),
         order_by: ^ordering,
         limit: ^limit,
         offset: ^offset,
@@ -376,14 +376,7 @@ defmodule Jukeboxd.Catalog do
   end
 
   defp filter_q(query, q) when is_binary(q) and q != "" do
-    pattern = like_pattern(q)
-
-    where(
-      query,
-      [album: a, artist: ar],
-      like(fragment("lower(?)", a.title), ^pattern) or
-        like(fragment("lower(?)", ar.name), ^pattern)
-    )
+    where(query, ^albums_words(words(q)))
   end
 
   defp filter_q(query, _), do: query
@@ -427,8 +420,15 @@ defmodule Jukeboxd.Catalog do
   defp filter_covered_unique(query, _), do: query
 
   defp filter_artist_name(query, q) when is_binary(q) and q != "" do
-    pattern = like_pattern(q)
-    where(query, [ar], like(fragment("lower(?)", ar.name), ^pattern))
+    words = words(q)
+
+    where(
+      query,
+      [ar],
+      ^Enum.reduce(words, dynamic(true), fn w, acc ->
+        dynamic([ar], ^acc and like(fragment("immutable_unaccent(lower(?))", ar.name), ^w))
+      end)
+    )
   end
 
   defp filter_artist_name(query, _), do: query
@@ -479,6 +479,41 @@ defmodule Jukeboxd.Catalog do
   end
 
   defp sort(query, _), do: order_by(query, [album: a], asc: a.title)
+
+  # Cada palavra do termo precisa aparecer no título OU no artista (sem acento nem caixa), então
+  # "título artista" acha o álbum. Usa as mesmas expressões dos índices trigram de immutable_unaccent.
+  defp albums_words(words) do
+    Enum.reduce(words, dynamic(true), fn w, acc ->
+      dynamic(
+        [album: a, artist: ar],
+        ^acc and
+          (like(fragment("immutable_unaccent(lower(?))", a.title), ^w) or
+             like(fragment("immutable_unaccent(lower(?))", ar.name), ^w))
+      )
+    end)
+  end
+
+  defp tracks_words(words) do
+    Enum.reduce(words, dynamic(true), fn w, acc ->
+      dynamic(
+        [t, _a, ar],
+        ^acc and
+          (like(fragment("immutable_unaccent(lower(?))", t.title), ^w) or
+             like(fragment("immutable_unaccent(lower(?))", ar.name), ^w))
+      )
+    end)
+  end
+
+  defp words(term),
+    do: term |> fold() |> String.split(~r/\s+/, trim: true) |> Enum.map(&like_pattern/1)
+
+  @doc "Minúsculas e sem acento: a mesma dobra que a busca e o casamento do Spotify usam."
+  def fold(text) do
+    text
+    |> String.normalize(:nfd)
+    |> String.replace(~r/\p{Mn}/u, "")
+    |> String.downcase()
+  end
 
   # escapa %, _ e \ para que o termo digitado não vire curinga do LIKE
   defp like_pattern(term) do

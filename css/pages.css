@@ -247,12 +247,33 @@
 }
 .profile-head h1{ font-size: 1.9rem; }
 .profile-head__handle{ color: var(--text-muted); font-size: .9rem; margin-top: 2px; }
-.spotify-box{
-  display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between;
-  padding: 16px 0; border-bottom: 1px solid var(--border-soft);
+.spotify-recent__title{ font-size: 1rem; margin-bottom: 8px; }
+.spotify-recent li a{
+  display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border-soft);
 }
-.spotify-box p{ color: var(--text-muted); font-size: .93rem; }
-.spotify-box strong{ color: var(--text); }
+.spotify-recent img{ width: 40px; height: 40px; border-radius: var(--radius-s); object-fit: cover; flex: none; }
+.spotify-recent__text{ display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.spotify-recent__text strong, .spotify-recent__text small{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spotify-recent__text strong{ font-size: .9rem; font-weight: 600; }
+.spotify-recent__text small{ font-size: .78rem; color: var(--text-muted); }
+.spotify-recent time{ font-size: .75rem; color: var(--text-muted); flex: none; }
+.spotify-recent li a:hover strong{ color: var(--amber); }
+.spotify-foot{ margin-top: 16px; font-size: .8rem; color: var(--text-muted); }
+.spotify-foot button{ text-decoration: underline; color: var(--text-muted); }
+/* home: fileira discreta "Do seu Spotify" */
+.spotify-strip__sub{ font-size: .78rem; color: var(--text-muted); margin-top: 2px; }
+.spotify-strip__row{
+  display: flex; gap: 12px; margin-top: 12px; overflow-x: auto; scroll-behavior: smooth;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.spotify-strip__row::-webkit-scrollbar{ display: none; }
+.spotify-strip__row a{ flex: none; width: 88px; }
+.spotify-strip__row img{ width: 88px; height: 88px; border-radius: var(--radius-s); object-fit: cover; display: block; }
+.spotify-strip__row span{
+  display: block; margin-top: 6px; font-size: .75rem; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.spotify-strip__row a:hover span{ color: var(--text); }
 .profile-head__bio{ margin-top: 12px; color: var(--text); font-size: .93rem; max-width: 54ch; }
 .profile-head__stats{ display: flex; gap: 26px; margin-top: 16px; }
 .profile-head__stats div, .profile-head__stats li{ font-size: .8rem; color: var(--text-muted); }

@@ -47,21 +47,6 @@
       <div id="last-disc-body"></div>
     </section>
 
-    <section id="spotify-section" aria-labelledby="spotify-heading" style="margin-top:40px" hidden>
-      <div class="section-head">
-        <h2 id="spotify-heading">Do seu Spotify</h2>
-        <a href="profile.html">gerenciar</a>
-      </div>
-      <div id="spotify-to-rate" hidden>
-        <h3>Você ouviu, que tal avaliar?</h3>
-        <div class="grid-albums" id="spotify-to-rate-grid"></div>
-      </div>
-      <div id="spotify-top" style="margin-top:32px" hidden>
-        <h3>Dos artistas que você mais ouve</h3>
-        <div class="grid-albums" id="spotify-top-grid"></div>
-      </div>
-    </section>
-
     <section class="hero" data-auth-visitor>
       <div>
         <h1>Avalie e compartilhe o que você ouve.</h1>
@@ -91,6 +76,11 @@
       </div>
 
       <aside class="side-panel">
+        <section id="spotify-section" aria-labelledby="spotify-heading" hidden>
+          <h2 id="spotify-heading" style="font-size:1.1rem">Do seu Spotify</h2>
+          <p class="spotify-strip__sub">ouvidos e ainda sem nota</p>
+          <div class="spotify-strip__row" id="spotify-row"></div>
+        </section>
         <section aria-labelledby="pop-heading">
           <div class="section-head"><h2 id="pop-heading" style="font-size:1.1rem">Mais ouvidos nos últimos 7 dias</h2></div>
           <ul class="mini-list" id="popular-list"></ul>

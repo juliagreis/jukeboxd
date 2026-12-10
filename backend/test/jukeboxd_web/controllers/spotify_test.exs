@@ -172,8 +172,22 @@ defmodule JukeboxdWeb.SpotifyTest do
     banda = Repo.insert!(%Artist{name: "Banda A"})
     top = Repo.insert!(%Artist{name: "Banda Top"})
     rated = Repo.insert!(%Album{title: "Disco Um", artist_id: banda.id})
-    dois = Repo.insert!(%Album{title: "Disco Dois", artist_id: banda.id})
-    top_lp = Repo.insert!(%Album{title: "Top LP", artist_id: top.id})
+
+    dois =
+      Repo.insert!(%Album{title: "Disco Dois", artist_id: banda.id, cover_url: "https://c/2.jpg"})
+
+    top_lp =
+      Repo.insert!(%Album{title: "Top LP", artist_id: top.id, cover_url: "https://c/3.jpg"})
+
+    # catalogado sem capa real e fora do catálogo sem imagem não são sugeridos
+    Repo.insert!(%Album{title: "Top Sem Capa", artist_id: top.id})
+
+    Repo.insert!(%Album{
+      title: "Top Placeholder",
+      artist_id: top.id,
+      cover_url: "/images/cover-placeholder.svg"
+    })
+
     Repo.insert!(%Rating{user_id: user.id, album_id: rated.id, value: 8})
 
     stub(Jukeboxd.SpotifyMock, :get, fn
@@ -183,7 +197,8 @@ defmodule JukeboxdWeb.SpotifyTest do
            "items" => [
              %{"track" => %{"album" => album("Disco Um (Deluxe Edition)", "Banda A")}},
              %{"track" => %{"album" => album("Disco Dois - Remastered 2011", "banda a")}},
-             %{"track" => %{"album" => album("Só um Single", "Banda A", "single")}}
+             %{"track" => %{"album" => album("Só um Single", "Banda A", "single")}},
+             %{"track" => %{"album" => Map.put(album("Sem Imagem", "Outra Banda"), "images", [])}}
            ]
          }}
 
@@ -210,6 +225,100 @@ defmodule JukeboxdWeb.SpotifyTest do
            }
 
     assert Enum.map(body["fromTopArtists"], & &1["id"]) == [top_lp.id]
+  end
+
+  test "recent lista faixas com capa e liga ao catálogo", %{conn: conn, user: user} do
+    connection(user)
+    banda = Repo.insert!(%Artist{name: "Banda A"})
+    disco = Repo.insert!(%Album{title: "Disco Um", artist_id: banda.id})
+
+    track = fn name, alb, artist, images ->
+      %{
+        "played_at" => "2026-12-01T10:00:00Z",
+        "track" => %{
+          "name" => name,
+          "artists" => [%{"name" => artist}],
+          "album" => %{"name" => alb, "images" => images}
+        }
+      }
+    end
+
+    img = [%{"url" => "https://i.scdn.co/x"}]
+
+    stub(Jukeboxd.SpotifyMock, :get, fn
+      "/me/player/recently-played", _, _ ->
+        {:ok,
+         %{
+           "items" => [
+             track.("Faixa 1", "Disco Um (Deluxe)", "banda a", img),
+             track.("Faixa 2", "Fora (Ao Vivo)", "Outra", img),
+             track.("Sem Capa", "Disco Um", "Banda A", [])
+           ]
+         }}
+
+      _, _, _ ->
+        {:ok, %{"items" => []}}
+    end)
+
+    assert %{"items" => [one, two]} = conn |> get("/api/spotify/recent") |> json_response(200)
+
+    assert one == %{
+             "trackTitle" => "Faixa 1",
+             "artist" => "banda a",
+             "albumTitle" => "Disco Um (Deluxe)",
+             "cover" => "https://i.scdn.co/x",
+             "playedAt" => "2026-12-01T10:00:00Z",
+             "albumId" => disco.id,
+             "searchQuery" => "Disco Um banda a"
+           }
+
+    assert two["albumId"] == nil and two["searchQuery"] == "Fora Outra"
+  end
+
+  test "casa com o catálogo ignorando acento, & e sufixos, e artista contido", %{
+    conn: conn,
+    user: user
+  } do
+    connection(user)
+    menos = Repo.insert!(%Artist{name: "Menos & Mais"})
+    panda = Repo.insert!(%Artist{name: "Panda"})
+
+    molho =
+      Repo.insert!(%Album{title: "Molho", artist_id: menos.id, cover_url: "https://c/m.jpg"})
+
+    rock =
+      Repo.insert!(%Album{title: "Cabeça", artist_id: panda.id, cover_url: "https://c/p.jpg"})
+
+    stub(Jukeboxd.SpotifyMock, :get, fn
+      "/me/player/recently-played", _, _ ->
+        {:ok,
+         %{
+           "items" => [
+             %{"track" => %{"album" => album("MOLHO (Ao Vivo)", "Menos é Mais")}},
+             %{"track" => %{"album" => album("Cabeça", "Panda, Ícaro e Gilmar")}},
+             %{"track" => %{"album" => album("Inédito (Deluxe)", "Menos é Mais")}}
+           ]
+         }}
+
+      _, _, _ ->
+        {:ok, %{"items" => []}}
+    end)
+
+    body = conn |> get("/api/spotify/suggestions") |> json_response(200)
+    assert [%{"id" => a}, %{"id" => b}, outside] = body["toRate"]
+    assert Enum.sort([a, b]) == Enum.sort([molho.id, rock.id])
+    # a busca (várias palavras) encontra um disco importado com esse título e artista
+    assert outside["searchQuery"] == "Inédito Menos é Mais"
+
+    Repo.insert!(%Album{title: "Inédito", artist_id: menos.id})
+
+    assert [%{title: "Inédito"}] =
+             Jukeboxd.Catalog.list_albums(%{"q" => outside["searchQuery"]})
+  end
+
+  test "recent exige conexão", %{conn: conn} do
+    assert conn |> get("/api/spotify/recent") |> json_response(404)
+    assert build_conn() |> get("/api/spotify/recent") |> json_response(401)
   end
 
   test "suggestions sem conexão responde 404", %{conn: conn} do

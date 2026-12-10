@@ -92,16 +92,11 @@ async function renderSpotify() {
   try {
     const status = await Api.spotifyStatus();
     if (!status.available || !status.connected) return;
-    const { toRate, fromTopArtists } = await Api.spotifySuggestions();
+    const { toRate = [], fromTopArtists = [] } = await Api.spotifySuggestions();
     // fora do catálogo: manda para a busca, que importa do MusicBrainz
-    const tile = a => albumTileHTML(a.id ? a : { ...a, href: `search.html?q=${encodeURIComponent(a.searchQuery)}` });
-    const fill = (id, albums) => {
-      document.getElementById(`${id}-grid`).innerHTML = albums.map(tile).join('');
-      document.getElementById(id).hidden = !albums.length;
-    };
-    fill('spotify-to-rate', toRate || []);
-    fill('spotify-top', fromTopArtists || []);
-    document.getElementById('spotify-section').hidden = !(toRate?.length || fromTopArtists?.length);
+    const items = [...toRate, ...fromTopArtists].filter(hasCover).slice(0, 6);
+    document.getElementById('spotify-row').innerHTML = items.map(a => `<a href="${a.id ? `album.html?id=${encodeURIComponent(a.id)}` : `search.html?q=${encodeURIComponent(a.searchQuery)}`}" title="${escapeHTML(a.title)}"><img src="${escapeHTML(encodeURI(a.cover))}" alt="Capa de ${escapeHTML(a.title)}" loading="lazy"><span>${escapeHTML(a.title)}</span></a>`).join('');
+    document.getElementById('spotify-section').hidden = !items.length;
   } catch { /* sem Spotify a home segue normal */ }
 }
 

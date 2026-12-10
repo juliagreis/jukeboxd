@@ -134,6 +134,7 @@
     statsYears: () => request('/me/stats/years'),
     spotifyStatus: () => request('/spotify/status'),
     spotifySuggestions: () => request('/spotify/suggestions'),
+    spotifyRecent: () => request('/spotify/recent'),
     disconnectSpotify: () => request('/spotify', { method: 'DELETE' }),
 
     // catálogo
