@@ -175,13 +175,15 @@ defmodule Jukeboxd.Spotify do
   end
 
   defp fetch_spotify(conn) do
+    # as 4 chamadas são independentes: em paralelo, o total é o da mais lenta (e não a soma)
     with {:ok, token} <- access_token(conn),
-         {:ok, recent} <- client().get("/me/player/recently-played", token, limit: 50),
-         {:ok, top} <-
-           client().get("/me/top/tracks", token, time_range: "medium_term", limit: 50),
-         {:ok, saved} <- client().get("/me/albums", token, limit: 20),
-         {:ok, artists} <-
-           client().get("/me/top/artists", token, time_range: "medium_term", limit: 20) do
+         {:ok, [recent, top, saved, artists]} <-
+           parallel_get(token, [
+             {"/me/player/recently-played", limit: 50},
+             {"/me/top/tracks", time_range: "medium_term", limit: 50},
+             {"/me/albums", limit: 20},
+             {"/me/top/artists", time_range: "medium_term", limit: 20}
+           ]) do
       tracks =
         (recent["items"] || [])
         |> Enum.map(&recent_track/1)
@@ -196,6 +198,25 @@ defmodule Jukeboxd.Spotify do
       {:ok,
        {listened |> Enum.map(&spotify_album/1) |> Enum.reject(&is_nil/1),
         Enum.map(artists["items"] || [], & &1["name"]), tracks}}
+    end
+  end
+
+  defp parallel_get(token, calls) do
+    calls
+    |> Task.async_stream(fn {path, opts} -> client().get(path, token, opts) end,
+      max_concurrency: length(calls),
+      timeout: 8_000,
+      on_timeout: :kill_task,
+      ordered: true
+    )
+    |> Enum.reduce_while({:ok, []}, fn
+      {:ok, {:ok, body}}, {:ok, acc} -> {:cont, {:ok, [body | acc]}}
+      {:ok, {:error, _} = error}, _ -> {:halt, error}
+      {:exit, reason}, _ -> {:halt, {:error, reason}}
+    end)
+    |> case do
+      {:ok, bodies} -> {:ok, Enum.reverse(bodies)}
+      error -> error
     end
   end
 

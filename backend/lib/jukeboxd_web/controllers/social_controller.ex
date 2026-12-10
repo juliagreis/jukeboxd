@@ -41,12 +41,18 @@ defmodule JukeboxdWeb.SocialController do
         do: render_users(conn, Lists.likers(list))
       )
 
-  defp render_users(conn, users) do
-    followed = Social.followed_ids(conn.assigns[:current_user], Enum.map(users, & &1.id))
+  defp render_users(conn, users), do: json(conn, people_data(conn.assigns[:current_user], users))
 
-    json(conn, %{
-      data: Enum.map(users, &Map.put(Serializers.user(&1), :following, &1.id in followed))
-    })
+  @doc false
+  def people_data(viewer, users) do
+    followed = Social.followed_ids(viewer, Enum.map(users, & &1.id))
+    %{data: Enum.map(users, &Map.put(Serializers.user(&1), :following, &1.id in followed))}
+  end
+
+  @doc false
+  def compatibility_data(me, other) do
+    r = Social.compatibility(me, other)
+    %{data: %{r | shared: Enum.map(r.shared, &Serializers.album/1)}}
   end
 
   def suggestions(conn, _params) do
@@ -66,8 +72,7 @@ defmodule JukeboxdWeb.SocialController do
         {:error, :forbidden}
 
       other ->
-        r = Social.compatibility(me, other)
-        json(conn, %{data: %{r | shared: Enum.map(r.shared, &Serializers.album/1)}})
+        json(conn, compatibility_data(me, other))
     end
   end
 end

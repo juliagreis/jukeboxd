@@ -5,8 +5,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const AVATAR_MAX_BYTES = 2_000_000; // mesmo limite do servidor (AvatarStorage)
   const head = document.getElementById('profile-head');
   const params = new URLSearchParams(location.search);
-  await (window.JukeboxdSessionReady || Promise.resolve(null));
-  const me = Session.user;
+  // com o handle na URL, a página sai em paralelo com a sessão (o cookie já identifica quem pede)
+  const sessionReady = window.JukeboxdSessionReady || Promise.resolve(null);
+  if (!params.get('handle')) await sessionReady; // sem handle, o perfil é o da própria pessoa
+  let me = Session.user;
   // volta da autorização do Spotify: avisa e limpa o parâmetro da URL
   const spotifyResult = params.get('spotify');
   if (spotifyResult) {
@@ -27,16 +29,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupTabs(document.querySelector('.tabs[role="tablist"]'));
   head.innerHTML = '<p role="status">Carregando perfil…</p>';
 
-  // Cada lista falha sozinha: um erro em "diário" não esconde o resto do perfil.
-  const settle = promise => promise.then(value => ({ ok: true, value }), error => ({ ok: false, error }));
+  // Uma só requisição traz usuário, estante, abas e pessoas; seção que falhou no servidor vem null.
+  const section = value => (value ? { ok: true, value } : { ok: false, error: new Error('Tente novamente em instantes.') });
 
   try {
-    const { data: user } = await Api.user(handle);
-    const [ratingsRes, diary, reviews, favorites, lists, followedLists, followers, following] = await Promise.all([
-      settle(Api.userRatings(handle)), settle(Api.userDiary(handle)), settle(Api.userReviews(handle)),
-      settle(Api.userFavorites(handle)), settle(Api.userLists(handle)), settle(Api.userFollowedLists(handle)), settle(Api.userFollowers(handle)),
-      settle(Api.userFollowing(handle)),
-    ]);
+    // a cópia do cache desenha o perfil na hora; se a rede trouxer algo diferente a página recarrega uma vez
+    await Api.swr(() => Api.userPage(handle), async ({ data: loaded }) => {
+    await sessionReady;
+    me = Session.user;
+    const user = loaded.user;
+    const [ratingsRes, diary, reviews, favorites, lists, followedLists, followers, following] =
+      [loaded.ratings, loaded.diary, loaded.reviews, loaded.favorites, loaded.lists, loaded.followedLists, loaded.followers, loaded.following].map(section);
     const rows = result => (result.ok ? result.value.data : []);
     const isMe = Boolean(me && me.id === user.id);
     document.getElementById('page-title').textContent = `${user.name} no Jukeboxd`;
@@ -46,7 +49,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     head.innerHTML = `<div class="profile-head__avatar" id="profile-avatar" role="img" aria-label="Foto de perfil de ${escapeHTML(user.name)}">${avatarHTML(user, 104)}</div>
       <div><h1>${escapeHTML(user.name)}</h1><p class="profile-head__handle">${escapeHTML(user.handle)}, no Jukeboxd desde ${escapeHTML(user.joined || '')}</p>${user.bio ? `<p class="profile-head__bio">${escapeHTML(user.bio)}</p>` : ''}
-        <ul class="profile-head__stats" aria-label="Resumo do perfil"><li id="ratings-stat"><strong>…</strong> avaliações</li><li>${countHTML(counts.diary ?? rows(diary).length, 'escuta')}</li><li>${countHTML(rows(lists).length, 'lista')}</li><li><button class="stat-btn" type="button" id="open-followers" data-count="${followersTotal}">${countHTML(followersTotal, 'seguidor')}</button></li><li><button class="stat-btn" type="button" id="open-following" data-count="${counts.following ?? rows(following).length}">${countHTML(counts.following ?? rows(following).length, 'seguindo', 'seguindo')}</button></li></ul></div>
+        <ul class="profile-head__stats" aria-label="Resumo do perfil"><li id="ratings-stat"><strong>…</strong> avaliações</li><li>${countHTML(counts.diary ?? rows(diary).length, 'escuta')}</li><li>${countHTML(rows(lists).length, 'lista')}</li><li><button class="stat-btn" type="button" id="open-followers" data-count="${followersTotal}">${countHTML(followersTotal, 'seguidor', 'seguidores')}</button></li><li><button class="stat-btn" type="button" id="open-following" data-count="${counts.following ?? rows(following).length}">${countHTML(counts.following ?? rows(following).length, 'seguindo', 'seguindo')}</button></li></ul></div>
       <div class="profile-head__actions">${isMe
         ? '<button class="btn btn--ghost" id="edit-profile" type="button">Editar perfil</button> <button class="btn btn--ghost" id="avatar-btn" type="button">Trocar avatar</button><input id="avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Escolher imagem de avatar"> <a class="btn btn--ghost" href="stats.html">Ver estatísticas</a> <a class="btn btn--ghost btn--sm" id="spotify-connect" href="/api/spotify/connect" hidden>Conectar Spotify</a><p class="field__error" id="avatar-error" role="alert"></p><p class="field__hint" id="avatar-hint" hidden>PNG, JPEG ou WebP, até 2 MB.</p>'
         : me ? `<button class="btn ${user.following ? 'btn--ghost' : 'btn--primary'}" id="follow-btn" type="button" aria-pressed="${Boolean(user.following)}">${user.following ? 'Seguindo' : 'Seguir'}</button>`
@@ -70,16 +73,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (showcase.mode !== 'latest_rated') head.insertAdjacentElement('afterend', showcaseEl);
 
     /* ---- compatibilidade (só no perfil de outra pessoa, logado) ------------ */
-    if (me && !isMe) {
-      Api.compatibility(handle).then(({ data }) => {
-        const box = document.createElement('section');
-        box.className = 'profile-compat';
-        box.setAttribute('aria-label', 'Compatibilidade musical');
-        box.innerHTML = data.score == null
-          ? '<p>Poucos álbuns em comum para comparar.</p>'
-          : `<p><strong>Compatibilidade: ${Number(data.score)}%</strong> <span>${plural(data.common, 'álbum em comum', 'álbuns em comum')}</span></p>${data.shared?.length ? `<div class="profile-compat__covers">${data.shared.slice(0, 6).map(coverLink).join('')}</div>` : ''}`;
-        (showcaseEl.isConnected ? showcaseEl : head).insertAdjacentElement('afterend', box);
-      }).catch(() => {});
+    if (me && !isMe && loaded.compatibility) {
+      const { data } = loaded.compatibility;
+      const box = document.createElement('section');
+      box.className = 'profile-compat';
+      box.setAttribute('aria-label', 'Compatibilidade musical');
+      box.innerHTML = data.score == null
+        ? '<p>Poucos álbuns em comum para comparar.</p>'
+        : `<p><strong>Compatibilidade: ${Number(data.score)}%</strong> <span>${plural(data.common, 'álbum em comum', 'álbuns em comum')}</span></p>${data.shared?.length ? `<div class="profile-compat__covers">${data.shared.slice(0, 6).map(coverLink).join('')}</div>` : ''}`;
+      (showcaseEl.isConnected ? showcaseEl : head).insertAdjacentElement('afterend', box);
     }
 
     /* ---- seguidores / seguindo no diálogo de pessoas (main.js) ---------------- */
@@ -131,7 +133,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function setFollowing(value) {
       user.following = value;
       counts.followers = Number(counts.followers ?? followersTotal) + (value ? 1 : -1);
-      setCount('open-followers', counts.followers, 'seguidor');
+      setCount('open-followers', counts.followers, 'seguidor', 'seguidores');
       const button = document.getElementById('follow-btn');
       if (!button) return;
       button.textContent = value ? 'Seguindo' : 'Seguir';
@@ -207,6 +209,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         avatarError.textContent = error.errors?.avatar?.join(' ') || (error.status === 413 ? 'A imagem deve ter no máximo 2 MB.' : errorMessage(error, 'Não foi possível enviar a imagem.'));
       } finally { setBusy(avatarButton, false); avatarButton.focus(); }
     });
+    }, { rerender: false });
   } catch (error) {
     head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Perfil não encontrado.' : errorMessage(error, 'Não foi possível carregar o perfil.'))}</p><p><a href="index.html">Voltar ao início</a>${error.status === 404 ? '' : ' <button class="btn btn--ghost btn--sm" type="button" onclick="location.reload()">Tentar novamente</button>'}</p>`;
   }
@@ -248,18 +251,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  const coverLink = a => `<a href="album.html?id=${encodeURIComponent(a.id)}" title="${escapeHTML(a.title)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="${escapeHTML('Capa de ' + a.title)}" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></a>`;
+  function coverLink(a) { return `<a href="album.html?id=${encodeURIComponent(a.id)}" title="${escapeHTML(a.title)}"><img src="${escapeHTML(encodeURI(a.cover || 'images/cover-placeholder.svg'))}" alt="${escapeHTML('Capa de ' + a.title)}" loading="lazy" onerror="this.onerror=null;this.src='images/cover-placeholder.svg'"></a>`; }
 
   /* Estante: capas dos álbuns avaliados; a nota aparece no hover/focus. */
   async function setupShelf(handle, first) {
     const panel = document.getElementById('ratings-panel');
     if (!first.ok) { panel.innerHTML = `<p class="empty-state" role="alert">${escapeHTML(errorMessage(first.error))}</p>`; return null; }
     let { data: albums, hasMore } = first.value;
-    for (let page = 2; hasMore && page <= 20; page++) { // shortcut: até 20 páginas (~480 álbuns), depois disso a estante fica parcial
-      const next = await Api.userRatings(handle, { page });
-      albums = albums.concat(next.data);
-      hasMore = next.hasMore;
-    }
+    // as demais páginas saem todas juntas (o total já veio na primeira); até 5 de 100, ~500 álbuns
+    const pages = hasMore ? Math.min(Math.ceil(first.value.total / 100), 5) : 1; // shortcut: acima de 500 a estante fica parcial
+    const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => Api.userRatings(handle, { page: i + 2, limit: 100 })));
+    rest.forEach(next => { albums = albums.concat(next.data); });
     if (!albums.length) { panel.innerHTML = '<p class="empty-state">Nenhuma avaliação ainda.</p>'; return 0; }
     panel.innerHTML = '<div class="vitrine-bar"><span class="vitrine-count"></span><div class="vitrine-controls"><label>Agrupar por: <select id="shelf-group"><option value="rating">Nota</option><option value="year">Ano</option></select></label></div></div><div id="shelf"></div>';
     panel.querySelector('.vitrine-count').textContent = plural(albums.length, 'álbum avaliado', 'álbuns avaliados');

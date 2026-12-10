@@ -27,6 +27,40 @@
     },
   };
 
+  /* ---- cache de GETs no sessionStorage (stale-while-revalidate) ----------------
+     Cada tela é um HTML, então a próxima página lê a cópia e desenha na hora; a rede segue em
+     paralelo (ver Api.swr). Chave = caminho + query. Qualquer escrita bem-sucedida
+     (POST/PUT/PATCH/DELETE) ou 401 limpa tudo, então nota, resenha e "seguir" aparecem certos. */
+  const CACHE_PREFIX = 'jb:c:';
+  const CACHE_TTL = 10 * 60 * 1000;
+  const ME_TTL = 2 * 60 * 1000; // sessão e sino de notificações envelhecem mais rápido
+  function store() { try { return global.sessionStorage; } catch (_) { return null; } }
+  // sem id de pessoa na chave: trocar de conta passa por login/logout/401, que limpam tudo
+  function cacheKey(url) { return CACHE_PREFIX + url.pathname + url.search; }
+  function cacheRead(key, path) {
+    try {
+      const raw = store()?.getItem(key);
+      if (!raw) return undefined;
+      const entry = JSON.parse(raw);
+      if (Date.now() - entry.t > (path === '/auth/me' ? ME_TTL : CACHE_TTL)) return undefined;
+      return entry.d;
+    } catch (_) { return undefined; }
+  }
+  function cacheWrite(key, data) {
+    const ss = store();
+    if (!ss) return;
+    try { ss.setItem(key, JSON.stringify({ t: Date.now(), d: data })); } catch (_) { cacheClear(); } // cota cheia: recomeça vazio
+  }
+  function cacheClear() {
+    const ss = store();
+    if (!ss) return;
+    try {
+      Object.keys(ss).filter(k => k.startsWith(CACHE_PREFIX)).forEach(k => ss.removeItem(k));
+    } catch (_) { /* ignora */ }
+  }
+  // true só durante a chamada síncrona de Api.swr: os GETs respondem do cache ou falham (miss)
+  let cacheOnly = false;
+
   /* ---- erro padronizado ------------------------------------------------- */
   function fallbackMessage(status) {
     if (status === 401) return 'Faça login para continuar.';
@@ -57,6 +91,14 @@
       });
     }
 
+    const isGet = method === 'GET';
+    const key = isGet ? cacheKey(url) : null;
+    if (isGet && cacheOnly) {
+      const hit = cacheRead(key, path);
+      if (hit === undefined) throw new Error('cache miss');
+      return hit;
+    }
+
     const headers = { Accept: 'application/json' };
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     if (body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
@@ -82,24 +124,58 @@
       throw new ApiError(0, { error: 'Não foi possível conectar ao servidor. A API está rodando?' });
     }
 
+    if (response.ok && !isGet && method !== 'HEAD') cacheClear();
     if (response.status === 204) return null;
 
     let payload = null;
     try { payload = await response.json(); } catch (_) { /* corpo vazio */ }
 
     // token expirado/inválido: limpa a sessão para o front voltar ao estado de visitante
-    if (response.status === 401) Session.clear();
+    if (response.status === 401) { Session.clear(); cacheClear(); }
 
     if (!response.ok) throw new ApiError(response.status, payload);
+    if (isGet) cacheWrite(key, payload); // erros nunca entram no cache
     return payload;
   }
+
+  let touched = false; // a pessoa já interagiu: não recarregar por baixo dela
+  ['pointerdown', 'keydown'].forEach(type => global.addEventListener(type, () => { touched = true; }, { once: true, capture: true }));
 
   /* ---- endpoints ---------------------------------------------------------- */
   const Api = {
     // autenticação
     register: async (data) => { const response = await request('/auth/register', { method: 'POST', body: data }); Session.save(response.user); return response; },
     login: async (email, password) => { const response = await request('/auth/login', { method: 'POST', body: { email, password } }); Session.save(response.user); return response; },
-    me: () => request('/auth/me'),
+    me: () => {
+      // com cópia recente o cabeçalho desenha logado na hora; se a rede discordar, recarrega uma vez
+      const hit = cacheRead(cacheKey(new URL(API_BASE + '/auth/me', global.location.origin)), '/auth/me');
+      const net = request('/auth/me');
+      if (hit === undefined) return net;
+      net.then(fresh => { if ((fresh.user?.id || null) !== (hit.user?.id || null)) global.location.reload(); }, () => {});
+      return Promise.resolve(hit);
+    },
+    /* Stale-while-revalidate: `call()` deve disparar seus GETs de forma síncrona (ex.: Api.home()).
+       Havendo cópia de tudo, `render(copia)` roda já e a rede segue em paralelo; chegando algo
+       diferente, `render(novo)` roda de novo (a render precisa ser idempotente) ou, com
+       `{ rerender: false }`, a página recarrega uma vez se a pessoa ainda não mexeu nela. */
+    async swr(call, render, { rerender = true } = {}) {
+      let cached;
+      cacheOnly = true;
+      try { cached = call(); } finally { cacheOnly = false; }
+      try { cached = await cached; } catch (_) { cached = undefined; }
+      const fresh = call();
+      if (cached === undefined) return render(await fresh);
+      fresh.then(next => {
+        const ss = store();
+        if (JSON.stringify(next) === JSON.stringify(cached)) { ss?.removeItem('jb:rl'); return; }
+        if (rerender) return render(next);
+        // um recarregamento por vez: se a resposta nunca estabiliza, não entra em laço
+        if (touched || ss?.getItem('jb:rl') === global.location.href) { ss?.removeItem('jb:rl'); return; }
+        ss?.setItem('jb:rl', global.location.href);
+        global.location.reload();
+      }, () => {});
+      return render(cached);
+    },
     logout: async () => { await request('/auth/logout', { method: 'DELETE', body: {} }); Session.clear(); },
     updateProfile: (data) => request('/me', { method: 'PATCH', body: data }),
     uploadAvatar: (file) => { const form = new FormData(); form.append('avatar', file); return request('/me/avatar', { method: 'POST', body: form }); },
@@ -174,6 +250,7 @@
 
     // perfis (handle sem o @)
     user: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, ''))),
+    userPage: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/page'),
     userRatings: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/ratings', { query: params }),
     userDiary: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/diary', { query: params }),
     userReviews: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/reviews', { query: params }),

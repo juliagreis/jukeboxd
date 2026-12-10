@@ -1,12 +1,14 @@
 /* Jukeboxd: detalhe de álbum conectado à API (notas, resenhas, favorito, diário, listas). */
 document.addEventListener('DOMContentLoaded', async () => {
-  await (window.JukeboxdSessionReady || Promise.resolve(null));
   const id = qs('id');
   const page = document.getElementById('detail-head');
   if (!id) { page.innerHTML = '<p role="alert">Álbum não informado. <a href="search.html">Buscar álbuns</a></p>'; return; }
   page.innerHTML = '<p role="status">Carregando álbum…</p>';
   try {
-    const [{ data: album }, { data: tracks }, { data: initialReviews }, { data: related }] = await Promise.all([Api.album(id), Api.albumTracks(id), Api.reviews(id), Api.albumRelated(id)]);
+    // 4 chamadas em paralelo, com a sessão; a cópia do cache desenha na hora e a página recarrega se a rede trouxer algo diferente
+    const sessionReady = window.JukeboxdSessionReady || Promise.resolve(null);
+    await Api.swr(() => Promise.all([Api.album(id), Api.albumTracks(id), Api.reviews(id), Api.albumRelated(id)]), async ([{ data: album }, { data: tracks }, { data: initialReviews }, { data: related }]) => {
+    await sessionReady;
     const loggedIn = Session.isLoggedIn;
     const me = Session.user;
     let headerRating = null;
@@ -214,6 +216,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     document.getElementById('side-artist-name').textContent = album.artist;
     document.getElementById('more-from-artist').innerHTML = (related.moreFromArtist || []).map(a => `<a href="album.html?id=${encodeURIComponent(a.id)}" class="cover" title="${escapeHTML(a.title)}"><img src="${escapeHTML(a.cover)}" alt="${escapeHTML(a.title)}"></a>`).join('') || '<p style="color:var(--text-muted);font-size:.85rem">Sem outros álbuns cadastrados.</p>';
+    }, { rerender: false });
   } catch (error) {
     page.innerHTML = `<div role="alert"><p>${escapeHTML(error.status === 404 ? 'Álbum não encontrado.' : errorMessage(error, 'Não foi possível carregar o álbum.'))}</p><a href="search.html">Voltar à busca</a></div>`;
   }

@@ -9,6 +9,19 @@ window.JukeboxdSessionReady = Promise.resolve(null);
 
 /* ---- menu mobile + sessão ---------------------------------------------- */
 document.addEventListener('DOMContentLoaded', () => {
+  // pré-busca o HTML (só o arquivo, nenhuma chamada à API) quando o ponteiro chega num link interno
+  const prefetched = new Set();
+  const prefetch = event => {
+    const a = event.target.closest?.('a[href]');
+    if (!a || a.origin !== location.origin || !/\.html$/.test(a.pathname) || a.pathname === location.pathname || prefetched.has(a.pathname)) return;
+    prefetched.add(a.pathname);
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.href = a.pathname;
+    document.head.append(link);
+  };
+  document.addEventListener('pointerover', prefetch, { passive: true });
+  document.addEventListener('focusin', prefetch);
   const toggle = document.querySelector('.nav__toggle');
   const links = document.querySelector('.nav__links');
   if (toggle && links) {
