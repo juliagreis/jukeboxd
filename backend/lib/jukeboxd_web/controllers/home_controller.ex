@@ -29,7 +29,7 @@ defmodule JukeboxdWeb.HomeController do
 
   defp albums(params), do: params |> Catalog.list_albums() |> Enum.map(&Serializers.album/1)
 
-  # visitante: os mais bem avaliados no lugar das recomendações
+  # visitante: os melhor avaliados no lugar das recomendações
   defp recommendations(nil), do: public(:top, %{"limit" => "6", "sort" => "rating"})
 
   defp recommendations(user) do

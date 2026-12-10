@@ -111,7 +111,7 @@ defmodule Jukeboxd.Catalog do
       else
         base_albums()
         |> where([album: a], a.genre in ^listened_genres and a.id not in ^excluded)
-        |> order_by([album: a], desc: a.rating_avg, desc: a.ratings_count)
+        |> order_by([album: a], desc_nulls_last: a.rating_avg, desc: a.ratings_count)
         |> limit(^limit)
         |> Repo.all()
         |> Enum.map(fn album -> {album, "Porque você escutou #{album.genre}"} end)
@@ -125,7 +125,7 @@ defmodule Jukeboxd.Catalog do
       fallback =
         base_albums()
         |> where([album: a], a.id not in ^(excluded ++ ids))
-        |> order_by([album: a], desc: a.ratings_count, desc: a.rating_avg)
+        |> order_by([album: a], desc: a.ratings_count, desc_nulls_last: a.rating_avg)
         |> limit(^(limit - length(preferred)))
         |> Repo.all()
         |> Enum.map(&{&1, "Popular entre os ouvintes do Jukeboxd"})
@@ -197,7 +197,7 @@ defmodule Jukeboxd.Catalog do
     more_from_artist =
       base_albums()
       |> where([album: a], a.artist_id == ^album.artist_id and a.id != ^album.id)
-      |> order_by([album: a], desc: a.release_year)
+      |> order_by([album: a], desc_nulls_last: a.release_year)
       |> limit(^limit)
       |> Repo.all()
 
@@ -209,7 +209,7 @@ defmodule Jukeboxd.Catalog do
         genre ->
           base_albums()
           |> where([album: a], a.genre == ^genre and a.artist_id != ^album.artist_id)
-          |> order_by([album: a], desc: a.rating_avg)
+          |> order_by([album: a], desc_nulls_last: a.rating_avg)
           |> limit(^limit)
           |> Repo.all()
       end
@@ -248,7 +248,7 @@ defmodule Jukeboxd.Catalog do
   def list_artist_albums(artist_id) do
     base_albums()
     |> where([album: a], a.artist_id == ^artist_id)
-    |> order_by([album: a], desc: a.release_year)
+    |> order_by([album: a], desc_nulls_last: a.release_year)
     |> Repo.all()
   end
 
@@ -456,9 +456,11 @@ defmodule Jukeboxd.Catalog do
     do: order_by(query, [album: a], desc: a.ratings_count, asc: a.title)
 
   defp sort(query, "rating"),
-    do: order_by(query, [album: a], desc: a.rating_avg, desc: a.ratings_count)
+    do: order_by(query, [album: a], desc_nulls_last: a.rating_avg, desc: a.ratings_count)
 
-  defp sort(query, "year"), do: order_by(query, [album: a], desc: a.release_year, asc: a.title)
+  defp sort(query, "year"),
+    do: order_by(query, [album: a], desc_nulls_last: a.release_year, asc: a.title)
+
   defp sort(query, "popular"), do: order_by(query, [album: a], desc: a.ratings_count)
 
   defp sort(query, "weekly") do
@@ -473,7 +475,7 @@ defmodule Jukeboxd.Catalog do
           a.id,
           ^week_start
         ),
-      desc: a.rating_avg,
+      desc_nulls_last: a.rating_avg,
       asc: a.title
     )
   end

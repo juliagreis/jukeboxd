@@ -31,6 +31,33 @@ defmodule JukeboxdWeb.RatingTest do
              conn |> recycle() |> get("/api/me/stats") |> json_response(200)
   end
 
+  # Quem só dá nota (sem registrar escuta) via a tela de estatísticas toda zerada.
+  test "nota sem escuta no diário conta nas estatísticas, sem contar duas vezes", %{
+    conn: conn,
+    album: album
+  } do
+    conn |> recycle() |> put("/api/albums/#{album.id}/rating", %{"value" => 4})
+
+    assert %{"data" => %{"listens" => 1, "albums" => 1, "artists" => 1, "topAlbums" => [_]}} =
+             conn |> recycle() |> get("/api/me/stats") |> json_response(200)
+
+    assert %{"data" => [year | _]} =
+             conn |> recycle() |> get("/api/me/stats/years") |> json_response(200)
+
+    assert year == Date.utc_today().year
+
+    conn
+    |> recycle()
+    |> post("/api/diary", %{
+      "albumId" => album.id,
+      "listenedOn" => Date.to_iso8601(Date.utc_today())
+    })
+    |> json_response(201)
+
+    assert %{"data" => %{"listens" => 1}} =
+             conn |> recycle() |> get("/api/me/stats") |> json_response(200)
+  end
+
   # Sem o id, a lista de faixas do álbum não vira link e a página da faixa fica inacessível.
   test "faixas do álbum vêm com id", %{conn: conn, album: album} do
     track = Repo.insert!(%Track{album_id: album.id, position: 1, title: "Faixa Um"})

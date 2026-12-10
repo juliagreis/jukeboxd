@@ -236,9 +236,7 @@ defmodule Jukeboxd.Library do
     rating_end = DateTime.new!(to_date, ~T[00:00:00], "Etc/UTC")
 
     entries =
-      from(d in DiaryEntry,
-        where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date
-      )
+      from(d in subquery(listens(user_id, from_date, to_date)))
 
     monthly = monthly_listens(entries)
     rating_avg = stats_rating_avg(user_id, rating_start, rating_end)
@@ -256,6 +254,35 @@ defmodule Jukeboxd.Library do
       topGenres: stats_top_genres(user_id, from_date, to_date),
       topRated: stats_top_rated(user_id, rating_start, rating_end)
     }
+  end
+
+  # Escutas do ano: o diário mais as notas de álbuns que não estão no diário, no dia da nota,
+  # para quem só avalia (sem registrar escuta) também ter retrospectiva.
+  defp listens(user_id, from_date, to_date) do
+    in_diary =
+      from(d in DiaryEntry,
+        where: d.user_id == ^user_id and not is_nil(d.album_id),
+        select: d.album_id
+      )
+
+    rated =
+      from(r in Rating,
+        where:
+          r.user_id == ^user_id and r.album_id not in subquery(in_diary) and
+            fragment("?::date", r.inserted_at) >= ^from_date and
+            fragment("?::date", r.inserted_at) < ^to_date,
+        select: %{
+          id: r.id,
+          album_id: r.album_id,
+          listened_on: type(fragment("?::date", r.inserted_at), :date)
+        }
+      )
+
+    from(d in DiaryEntry,
+      where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
+      select: %{id: d.id, album_id: d.album_id, listened_on: d.listened_on},
+      union_all: ^rated
+    )
   end
 
   defp monthly_listens(entries) do
@@ -281,10 +308,9 @@ defmodule Jukeboxd.Library do
 
   defp stats_distinct_artists(user_id, from_date, to_date) do
     Repo.one(
-      from(d in DiaryEntry,
+      from(d in subquery(listens(user_id, from_date, to_date)),
         join: a in Album,
         on: a.id == d.album_id,
-        where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
         select: fragment("count(DISTINCT ?)", a.artist_id)
       )
     ) || 0
@@ -292,12 +318,11 @@ defmodule Jukeboxd.Library do
 
   defp stats_top_albums(user_id, from_date, to_date) do
     Repo.all(
-      from(d in DiaryEntry,
+      from(d in subquery(listens(user_id, from_date, to_date)),
         join: a in Album,
         on: a.id == d.album_id,
         join: ar in Artist,
         on: ar.id == a.artist_id,
-        where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
         group_by: [a.id, ar.id, ar.name],
         order_by: [desc: count(d.id), asc: a.title],
         limit: 5,
@@ -318,12 +343,11 @@ defmodule Jukeboxd.Library do
 
   defp stats_top_artists(user_id, from_date, to_date) do
     Repo.all(
-      from(d in DiaryEntry,
+      from(d in subquery(listens(user_id, from_date, to_date)),
         join: a in Album,
         on: a.id == d.album_id,
         join: ar in Artist,
         on: ar.id == a.artist_id,
-        where: d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date,
         group_by: [ar.id, ar.name, ar.image_url],
         order_by: [desc: count(d.id), asc: ar.name],
         limit: 5,
@@ -341,12 +365,10 @@ defmodule Jukeboxd.Library do
   defp stats_top_genres(user_id, from_date, to_date) do
     genre_counts =
       Repo.all(
-        from(d in DiaryEntry,
+        from(d in subquery(listens(user_id, from_date, to_date)),
           join: a in Album,
           on: a.id == d.album_id,
-          where:
-            d.user_id == ^user_id and d.listened_on >= ^from_date and d.listened_on < ^to_date and
-              not is_nil(a.genre),
+          where: not is_nil(a.genre),
           group_by: a.genre,
           order_by: [desc: count(d.id)],
           select: %{name: a.genre, listens: count(d.id)}
@@ -393,16 +415,21 @@ defmodule Jukeboxd.Library do
   end
 
   def stats_years(user_id) do
-    years =
-      Repo.all(
-        from(d in DiaryEntry,
-          where: d.user_id == ^user_id,
-          group_by: fragment("date_part('year', ?)::int", d.listened_on),
-          order_by: [desc: fragment("date_part('year', ?)::int", d.listened_on)],
-          select: fragment("date_part('year', ?)::int", d.listened_on)
-        )
+    diary_years =
+      from(d in DiaryEntry,
+        where: d.user_id == ^user_id,
+        distinct: true,
+        select: fragment("date_part('year', ?)::int", d.listened_on)
       )
 
+    rating_years =
+      from(r in Rating,
+        where: r.user_id == ^user_id,
+        distinct: true,
+        select: fragment("date_part('year', ?)::int", r.inserted_at)
+      )
+
+    years = Repo.all(union(diary_years, ^rating_years)) |> Enum.sort(:desc)
     Enum.uniq([Date.utc_today().year | years])
   end
 

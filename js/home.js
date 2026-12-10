@@ -87,25 +87,29 @@ function renderHero(activities, albums) {
     : `<span class="hero__caption-label">Mais ouvido esta semana</span><a href="${href}"><strong>${escapeHTML(meta.title)}</strong>${top?.artist ? ` de ${escapeHTML(top.artist)}` : ''}</a>`;
 }
 
-/* "Do seu Spotify": só aparece se a pessoa conectou; qualquer falha esconde o que faltar */
+/* "Avalie suas últimas escutas": álbuns ouvidos no Spotify. Conectado mostra as capas; com o
+   Spotify disponível e não conectado, só uma linha com o link; sem Spotify no servidor, nada. */
 const spotifyTile = (href, title, cover) => `<a href="${href}" title="${escapeHTML(title)}"><img src="${escapeHTML(encodeURI(cover))}" alt="Capa de ${escapeHTML(title)}" width="88" height="88" loading="lazy" decoding="async"><span>${escapeHTML(title)}</span></a>`;
 async function renderSpotify() {
   try {
     const status = Session.meta?.spotify; // vem junto do /api/auth/me
-    if (!status?.available || !status.connected) return;
-    const [recent, suggestions] = await Promise.all([Api.spotifyRecent().catch(() => ({})), Api.spotifySuggestions().catch(() => ({}))]);
-    // faixas viram álbuns distintos, mais recente primeiro (a API já ordena)
+    if (!status?.available) return;
+    const section = document.getElementById('spotify-section');
+    if (!status.connected) {
+      document.getElementById('spotify-connect-note').hidden = false;
+      section.querySelector('.spotify-strip__sub').hidden = true;
+      section.hidden = false;
+      return;
+    }
+    const recent = await Api.spotifyRecent().catch(() => ({}));
     const seen = new Set();
-    const isNew = (id, title) => { const keys = [id, String(title || '').toLowerCase()].filter(Boolean); if (keys.some(k => seen.has(k))) return false; keys.forEach(k => seen.add(k)); return true; };
-    const albums = (recent.items || []).filter(t => hasCover({ cover: t.cover }) && isNew(t.albumId, t.albumTitle)).slice(0, 6);
+    const albums = (recent.items || [])
+      .filter(t => hasCover({ cover: t.cover }) && !seen.has(t.albumId || t.albumTitle) && seen.add(t.albumId || t.albumTitle))
+      .slice(0, 6);
     // fora do catálogo: manda para a busca, que importa do MusicBrainz
-    const items = [...(suggestions.toRate || []), ...(suggestions.fromTopArtists || [])].filter(a => hasCover(a) && isNew(a.id, a.title)).slice(0, 6);
-    const href = (id, q) => id ? `album.html?id=${encodeURIComponent(id)}` : `search.html?q=${encodeURIComponent(q)}`;
-    document.getElementById('spotify-recent-row').innerHTML = albums.map(t => spotifyTile(href(t.albumId, t.searchQuery), t.albumTitle, t.cover)).join('');
-    document.getElementById('spotify-recent').hidden = !albums.length;
-    document.getElementById('spotify-row').innerHTML = items.map(a => spotifyTile(href(a.id, a.searchQuery), a.title, a.cover)).join('');
-    document.getElementById('spotify-suggested').hidden = !items.length;
-    document.getElementById('spotify-section').hidden = !albums.length && !items.length;
+    const href = t => t.albumId ? `album.html?id=${encodeURIComponent(t.albumId)}` : `search.html?q=${encodeURIComponent(t.searchQuery)}`;
+    document.getElementById('spotify-row').innerHTML = albums.map(t => spotifyTile(href(t), t.albumTitle, t.cover)).join('');
+    section.hidden = !albums.length;
   } catch { /* sem Spotify a home segue normal */ }
 }
 
@@ -162,7 +166,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (current) {
       recEl.innerHTML = recommendations.data.map(albumTileHTML).join('') || '<p class="empty-state">Registre escutas para personalizar suas recomendações.</p>';
     } else {
-      document.getElementById('rec-heading').textContent = 'Mais bem avaliados';
+      document.getElementById('rec-heading').textContent = 'Melhor avaliados';
       recEl.innerHTML = recommendations.data.map(albumTileHTML).join('') || '<p class="empty-state">Ainda não há álbuns avaliados.</p>';
     }
     const seen = new Set();

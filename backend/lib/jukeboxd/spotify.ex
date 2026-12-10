@@ -6,7 +6,7 @@ defmodule Jukeboxd.Spotify do
   import Ecto.Query
   import Ecto.Changeset, only: [change: 2]
 
-  alias Jukeboxd.Catalog.Album
+  alias Jukeboxd.Catalog.{Album, Artist}
   alias Jukeboxd.Repo
   alias Jukeboxd.Reviews.Rating
   alias Jukeboxd.Spotify.Connection
@@ -321,7 +321,12 @@ defmodule Jukeboxd.Spotify do
   end
 
   # mesma faixa de artista, ou um nome contém o outro ("Panda" e "Panda, Ícaro e Gilmar")
-  defp same_artist?(a, b), do: a == b or String.contains?(a, b) or String.contains?(b, a)
+  # (nomes curtos só por igualdade: senão "e" ou "mc" casariam com metade do catálogo)
+  defp same_artist?(a, b),
+    do:
+      a == b or
+        (String.length(a) >= 4 and String.length(b) >= 4 and
+           (String.contains?(a, b) or String.contains?(b, a)))
 
   defp find_album(catalog, title, artist) do
     {t, a} = {normalize(title), artist_key(artist)}
@@ -331,22 +336,26 @@ defmodule Jukeboxd.Spotify do
     end)
   end
 
-  # Álbuns cujo artista (normalizado como `squash/1`) contém ou está contido em algum dos `names`.
+  # Álbuns cujo artista (normalizado como `squash/1`) bate com algum dos `names` (ver same_artist?).
+  # Filtra a tabela de artistas primeiro e só depois carrega os álbuns deles: normalizar o artista
+  # de cada álbum do catálogo levava dezenas de segundos com milhares de álbuns importados.
   defp catalog_albums(names) do
     names = Enum.reject(names, &(&1 == ""))
 
-    Repo.all(
-      from(a in Album,
-        join: ar in assoc(a, :artist),
-        where:
-          fragment(
-            "EXISTS (SELECT 1 FROM unnest(?::text[]) n, LATERAL (SELECT trim(regexp_replace(replace(immutable_unaccent(lower(?)), '&', ' e '), '[^[:alnum:]]+', ' ', 'g')) AS key) k WHERE k.key <> '' AND (strpos(n, k.key) > 0 OR strpos(k.key, n) > 0))",
-            ^names,
-            ar.name
-          ),
-        preload: [artist: ar]
+    artist_ids =
+      Repo.all(
+        from(ar in Artist,
+          where:
+            fragment(
+              "EXISTS (SELECT 1 FROM unnest(?::text[]) n, LATERAL (SELECT trim(regexp_replace(replace(immutable_unaccent(lower(?)), '&', ' e '), '[^[:alnum:]]+', ' ', 'g')) AS key) k WHERE k.key <> '' AND (n = k.key OR (length(n) >= 4 AND length(k.key) >= 4 AND (strpos(n, k.key) > 0 OR strpos(k.key, n) > 0))))",
+              ^names,
+              ar.name
+            ),
+          select: ar.id
+        )
       )
-    )
+
+    Repo.all(from(a in Album, where: a.artist_id in ^artist_ids, preload: :artist))
   end
 
   defp expires_at(body) do

@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   resultsEl.before(importNote);
 
   const sortOptions = {
-    albums: [['relevance', 'Relevância'], ['rating', 'Mais bem avaliados'], ['year', 'Mais recentes']],
+    albums: [['relevance', 'Relevância'], ['rating', 'Melhor avaliados'], ['year', 'Mais recentes']],
     songs: [['relevance', 'Título'], ['duration', 'Duração']],
     artists: [['relevance', 'Nome'], ['year', 'Mais recentes']],
     users: [['relevance', 'Nome'], ['recent', 'Novos perfis']],
