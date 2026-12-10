@@ -55,6 +55,16 @@ npm run test:e2e
 O Playwright inicia e encerra automaticamente um servidor local usado pelos
 testes. O resultado final indica quantos cenários passaram ou falharam.
 
+Há também uma suíte que roda contra o back-end de verdade, sem API simulada:
+login com a conta das seeds, busca de um álbum no banco e uma nota que continua
+gravada depois de recarregar a página. Ela precisa do PostgreSQL com o banco
+criado (`cd backend` e `mix ecto.setup`, ver `backend/SETUP_BACKEND.md`); o
+Playwright sobe o Phoenix sozinho:
+
+```powershell
+npm run test:e2e:integracao
+```
+
 ### Verificações e testes do back-end
 
 ```sh
@@ -65,7 +75,7 @@ mix credo
 mix test
 ```
 
-A CI (`.github/workflows/ci.yml`) roda as verificações e testes do back-end e os testes Playwright a cada push e pull request.
+A CI (`.github/workflows/ci.yml`) roda as verificações e testes do back-end e as duas suítes Playwright a cada push e pull request.
 
 ## Deploy no Render
 

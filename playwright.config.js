@@ -2,6 +2,8 @@ const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
   testDir: './tests/e2e',
+  // integracao.spec.js roda contra o Phoenix de verdade: ver playwright.integracao.config.js
+  testIgnore: /integracao\.spec\.js/,
   fullyParallel: true,
   reporter: 'list',
   use: {
