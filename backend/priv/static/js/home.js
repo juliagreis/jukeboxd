@@ -2,7 +2,7 @@
 
 const FALLBACK_COVER = 'images/cover-placeholder.svg';
 const timeHTML = iso => iso ? `<time datetime="${escapeHTML(iso)}" title="${escapeHTML(new Date(iso).toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' }))}">${escapeHTML(relativeTime(iso))}</time>` : '';
-const coverHTML = meta => `<a class="cover" href="album.html?id=${encodeURIComponent(meta.albumId || '')}" title="${escapeHTML(meta.title || '')}"><img src="${escapeHTML(encodeURI(meta.cover || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title || 'álbum')}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_COVER}'"></a>`;
+const coverHTML = meta => `<a class="cover" href="album.html?id=${encodeURIComponent(meta.albumId || '')}" title="${escapeHTML(meta.title || '')}"><img src="${escapeHTML(encodeURI(meta.cover || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title || 'álbum')}" width="500" height="500" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_COVER}'"></a>`;
 const excerpt = text => { const t = String(text || '').trim(); return t.length > 200 ? t.slice(0, 200).trimEnd() + '…' : t; };
 
 /* notas seguidas da mesma pessoa viram um único item com as capas lado a lado */
@@ -81,28 +81,36 @@ function renderHero(activities, albums) {
   const meta = proof ? proof.metadata : top ? { albumId: top.id, title: top.title, cover: top.cover } : null;
   if (!meta) return;
   const href = `album.html?id=${encodeURIComponent(meta.albumId)}`;
-  sleeveEl.innerHTML = `<a href="${href}" title="${escapeHTML(meta.title)}" class="hero__sleeve-link"><img src="${escapeHTML(encodeURI(meta.cover || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title)}" onerror="this.onerror=null;this.src='${FALLBACK_COVER}'"></a>`;
+  sleeveEl.innerHTML = `<a href="${href}" title="${escapeHTML(meta.title)}" class="hero__sleeve-link"><img src="${escapeHTML(encodeURI(thumbCover(meta.cover) || FALLBACK_COVER))}" alt="Capa de ${escapeHTML(meta.title)}" width="500" height="500" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_COVER}'"></a>`;
   captionEl.innerHTML = proof
     ? `<span class="hero__caption-label">Resenha recente</span><a href="${href}"><strong>${escapeHTML(proof.actor?.name || 'Alguém')}</strong> deu ${escapeHTML(plural(Number(meta.rating) || 0, 'estrela'))} para <strong>${escapeHTML(meta.title)}</strong></a><q>${escapeHTML(excerpt(meta.excerpt).slice(0, 110))}</q>`
     : `<span class="hero__caption-label">Mais ouvido esta semana</span><a href="${href}"><strong>${escapeHTML(meta.title)}</strong>${top?.artist ? ` de ${escapeHTML(top.artist)}` : ''}</a>`;
 }
 
-/* "Do seu Spotify": só aparece se a pessoa conectou; qualquer falha esconde a seção */
+/* "Do seu Spotify": só aparece se a pessoa conectou; qualquer falha esconde o que faltar */
+const spotifyTile = (href, title, cover) => `<a href="${href}" title="${escapeHTML(title)}"><img src="${escapeHTML(encodeURI(cover))}" alt="Capa de ${escapeHTML(title)}" width="88" height="88" loading="lazy" decoding="async"><span>${escapeHTML(title)}</span></a>`;
 async function renderSpotify() {
   try {
-    const status = await Api.spotifyStatus();
-    if (!status.available || !status.connected) return;
-    const { toRate = [], fromTopArtists = [] } = await Api.spotifySuggestions();
+    const status = Session.meta?.spotify; // vem junto do /api/auth/me
+    if (!status?.available || !status.connected) return;
+    const [recent, suggestions] = await Promise.all([Api.spotifyRecent().catch(() => ({})), Api.spotifySuggestions().catch(() => ({}))]);
+    // faixas viram álbuns distintos, mais recente primeiro (a API já ordena)
+    const seen = new Set();
+    const isNew = (id, title) => { const keys = [id, String(title || '').toLowerCase()].filter(Boolean); if (keys.some(k => seen.has(k))) return false; keys.forEach(k => seen.add(k)); return true; };
+    const albums = (recent.items || []).filter(t => hasCover({ cover: t.cover }) && isNew(t.albumId, t.albumTitle)).slice(0, 6);
     // fora do catálogo: manda para a busca, que importa do MusicBrainz
-    const items = [...toRate, ...fromTopArtists].filter(hasCover).slice(0, 6);
-    document.getElementById('spotify-row').innerHTML = items.map(a => `<a href="${a.id ? `album.html?id=${encodeURIComponent(a.id)}` : `search.html?q=${encodeURIComponent(a.searchQuery)}`}" title="${escapeHTML(a.title)}"><img src="${escapeHTML(encodeURI(a.cover))}" alt="Capa de ${escapeHTML(a.title)}" loading="lazy"><span>${escapeHTML(a.title)}</span></a>`).join('');
-    document.getElementById('spotify-section').hidden = !items.length;
+    const items = [...(suggestions.toRate || []), ...(suggestions.fromTopArtists || [])].filter(a => hasCover(a) && isNew(a.id, a.title)).slice(0, 6);
+    const href = (id, q) => id ? `album.html?id=${encodeURIComponent(id)}` : `search.html?q=${encodeURIComponent(q)}`;
+    document.getElementById('spotify-recent-row').innerHTML = albums.map(t => spotifyTile(href(t.albumId, t.searchQuery), t.albumTitle, t.cover)).join('');
+    document.getElementById('spotify-recent').hidden = !albums.length;
+    document.getElementById('spotify-row').innerHTML = items.map(a => spotifyTile(href(a.id, a.searchQuery), a.title, a.cover)).join('');
+    document.getElementById('spotify-suggested').hidden = !items.length;
+    document.getElementById('spotify-section').hidden = !albums.length && !items.length;
   } catch { /* sem Spotify a home segue normal */ }
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   await (window.JukeboxdSessionReady || Promise.resolve(null));
-  if (Session.user) renderSpotify();
   const feedEl = document.getElementById('feed-list');
   const popularEl = document.getElementById('popular-list');
   const followEl = document.getElementById('follow-list');
@@ -113,18 +121,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   try {
     const current = Session.user;
-    // visitante: o feed público pode não existir no back; sem ele, só o convite
-    const [{ data: albums }, { data: suggestions }, { data: newest }, recommendations, lastRatingRes, feedRes] = await Promise.all([
-      Api.albums({ limit: 30, sort: 'weekly' }), Api.suggestions(), Api.albums({ limit: 24, sort: 'year' }),
-      current ? Api.recommendations() : Api.albums({ limit: 6, sort: 'rating' }),
-      current ? Api.userRatings(current.handle, { limit: 1 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      Api.feed().catch(error => (current ? Promise.reject(error) : { data: [] }))
-    ]);
-    const activities = feedRes.data || [];
-    if (current) renderLastDisc(lastRatingRes.data[0]);
+    // uma só requisição traz todas as seções (cada uma já vem vazia se falhar no servidor)
+    const home = await Api.home();
+    const albums = home.popular || [];
+    const newest = home.newest || [];
+    const suggestions = home.suggestions || [];
+    const recommendations = { data: home.recommendations || [] };
+    const activities = home.feed || [];
+    if (current) renderLastDisc(home.lastRating);
     else renderHero(activities, albums);
 
-    popularEl.innerHTML = albums.slice(0, 4).map(a => `<li><a class="cover" href="album.html?id=${encodeURIComponent(a.id)}" style="width:42px;height:42px"><img src="${escapeHTML(a.cover)}" alt=""></a><div class="who"><a href="album.html?id=${encodeURIComponent(a.id)}">${escapeHTML(a.title)}</a><span>${artistLink(a.artist, a.artistId)}</span></div></li>`).join('');
+    popularEl.innerHTML = albums.slice(0, 4).map(a => `<li><a class="cover" href="album.html?id=${encodeURIComponent(a.id)}" style="width:42px;height:42px" aria-hidden="true" tabindex="-1"><img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="42" height="42" loading="lazy" decoding="async"></a><div class="who"><a href="album.html?id=${encodeURIComponent(a.id)}">${escapeHTML(a.title)}</a><span>${artistLink(a.artist, a.artistId)}</span></div></li>`).join('');
     if (current) {
       recEl.innerHTML = recommendations.data.map(albumTileHTML).join('') || '<p class="empty-state">Registre escutas para personalizar suas recomendações.</p>';
     } else {
@@ -181,4 +188,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch (error) {
     [feedEl, popularEl, followEl, recEl, newEl].forEach(el => { el.innerHTML = `<p class="empty-state">${escapeHTML(error.message || 'Não foi possível carregar esta seção.')}</p>`; });
   }
+  // Spotify só depois do resto da home, para não competir pelas conexões do banco
+  if (Session.user) renderSpotify();
 });

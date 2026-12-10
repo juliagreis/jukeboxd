@@ -182,7 +182,7 @@
 .result-row__meta{ font-size: .8rem; color: var(--text-muted); margin-top: 2px; }
 
 .filter-rail{ display: flex; flex-direction: column; gap: 26px; }
-.filter-group h3{ font-size: .78rem; text-transform: none; color: var(--text-faint); margin-bottom: 10px; }
+.filter-group h2{ font-size: .78rem; text-transform: none; color: var(--text-faint); margin-bottom: 10px; }
 .filter-chip-row{ display: flex; flex-wrap: wrap; gap: 8px; }
 .chip{
   border: 1px solid var(--border); background: var(--bg-alt); color: var(--text-muted);
@@ -442,7 +442,7 @@
    ========================================================================== */
 @media (max-width: 1000px){
   .hero{ grid-template-columns: 1fr; }
-  .hero__visual{ order: -1; max-width: 320px; margin: 0 auto; }
+  .hero__visual{ order: -1; width: 100%; max-width: 320px; margin: 0 auto; }
   .two-col{ grid-template-columns: 1fr; }
   .side-panel{ position: static; }
   .grid-albums{ grid-template-columns: repeat(3, 1fr); }
@@ -547,3 +547,11 @@ body.has-dialog{ overflow: hidden; }
 .panel-actions{ display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .review--card .review__body + a{ display: inline-block; margin-top: 6px; font-size: .85rem; color: var(--amber); }
 .feed-more{ display: block; margin: 16px auto 0; }
+
+/* PageSpeed: reserva espaço do que chega por JS (evita deslocamento de layout) e alvos de toque de 24px */
+.hero__sleeve img{ width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero__caption{ min-height: 7.2em; }
+#detail-head{ min-height: 346px; }
+#results{ min-height: 60vh; }
+.mini-list .who a, .mini-list .who .artist-link{ display: inline-block; padding: 4px 0; }
+@media (max-width: 1000px){ #detail-head{ min-height: 560px; } }

@@ -3,9 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Busque álbuns, músicas, artistas, usuários e listas no catálogo do Jukeboxd.">
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml"><title>Buscar no Jukeboxd</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://coverartarchive.org">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap"></noscript>
 <link rel="stylesheet" href="css/main.css">
 <link rel="stylesheet" href="css/pages.css">
 <script>try{if(localStorage.getItem('jukeboxd:logado'))document.documentElement.classList.add('is-logged')}catch(e){}</script>
@@ -65,15 +68,15 @@
       <aside class="side-panel">
         <div class="filter-rail card" style="padding:22px">
           <div class="filter-group" id="year-filter-group" hidden>
-            <h3>Ano</h3>
+            <h2>Ano</h2>
             <div class="filter-chip-row" id="year-chips"></div>
           </div>
           <div class="filter-group" id="genre-filter-group">
-            <h3>Gênero</h3>
+            <h2>Gênero</h2>
             <div class="filter-chip-row" id="genre-chips"></div>
           </div>
           <div class="filter-group" id="sort-filter-group">
-            <h3>Ordenar por</h3>
+            <h2>Ordenar por</h2>
             <div class="filter-chip-row" id="sort-chips"></div>
           </div>
         </div>

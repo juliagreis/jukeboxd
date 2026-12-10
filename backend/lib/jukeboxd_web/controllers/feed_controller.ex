@@ -2,22 +2,23 @@ defmodule JukeboxdWeb.FeedController do
   use JukeboxdWeb, :controller
   alias Jukeboxd.Social
 
-  def index(conn, _params) do
-    data =
-      Enum.map(Social.feed_items(viewer_id(conn.assigns.current_user)), fn %{activity: a} = item ->
-        %{
-          id: a.id,
-          actor: JukeboxdWeb.Serializers.user(a.actor),
-          verb: a.verb,
-          targetType: a.target_type,
-          targetId: a.target_id,
-          metadata: item.metadata,
-          insertedAt: a.inserted_at
-        }
-        |> put_review(item.review)
-      end)
+  def index(conn, _params),
+    do: json(conn, %{data: items(conn.assigns.current_user), nextCursor: nil})
 
-    json(conn, %{data: data, nextCursor: nil})
+  @doc "Atividades já serializadas (também usadas por GET /api/home)."
+  def items(user) do
+    Enum.map(Social.feed_items(viewer_id(user)), fn %{activity: a} = item ->
+      %{
+        id: a.id,
+        actor: JukeboxdWeb.Serializers.user(a.actor),
+        verb: a.verb,
+        targetType: a.target_type,
+        targetId: a.target_id,
+        metadata: item.metadata,
+        insertedAt: a.inserted_at
+      }
+      |> put_review(item.review)
+    end)
   end
 
   defp viewer_id(nil), do: nil

@@ -294,9 +294,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function renderSpotifyBox() {
   const tab = document.getElementById('spotify-tab');
   const connect = document.getElementById('spotify-connect');
-  let status;
-  try { status = await Api.spotifyStatus(); } catch { return; }
-  if (!status.available) return;
+  // o status do Spotify já veio junto do /api/auth/me
+  const status = Session.meta?.spotify;
+  if (!status?.available) return;
   if (!status.connected) { connect.hidden = false; return; }
   tab.hidden = false;
   tab.addEventListener('click', () => loadSpotifyPanel(status), { once: true });
@@ -310,12 +310,12 @@ async function loadSpotifyPanel(status) {
   try {
     const items = (await Api.spotifyRecent()).items || [];
     body = items.length
-      ? `<ul class="spotify-recent">${items.map(t => `<li><a href="${t.albumId ? `album.html?id=${encodeURIComponent(t.albumId)}` : `search.html?q=${encodeURIComponent(t.searchQuery)}`}"><img src="${escapeHTML(encodeURI(t.cover))}" alt="Capa de ${escapeHTML(t.albumTitle)}" width="40" height="40" loading="lazy"><span class="spotify-recent__text"><strong>${escapeHTML(t.trackTitle)}</strong><small>${escapeHTML(t.artist)} em ${escapeHTML(t.albumTitle)}</small></span><time datetime="${escapeHTML(t.playedAt)}">${escapeHTML(relativeTime(t.playedAt))}</time></a></li>`).join('')}</ul>`
-      : '<p class="empty-state">Nenhuma faixa recente com capa.</p>';
+      ? `<ul class="spotify-recent">${items.map(t => `<li><a href="${t.albumId ? `album.html?id=${encodeURIComponent(t.albumId)}` : `search.html?q=${encodeURIComponent(t.searchQuery)}`}"><img src="${escapeHTML(encodeURI(t.cover))}" alt="Capa de ${escapeHTML(t.albumTitle)}" width="40" height="40" loading="lazy"><span class="spotify-recent__text"><strong>${escapeHTML(t.albumTitle)}</strong><small>${escapeHTML(t.artist)}</small></span><time datetime="${escapeHTML(t.playedAt)}">${escapeHTML(relativeTime(t.playedAt))}</time></a></li>`).join('')}</ul>`
+      : '<p class="empty-state">Nenhum álbum recente com capa.</p>';
   } catch (error) {
     body = `<p class="empty-state">${escapeHTML(errorMessage(error))}</p>`;
   }
-  panel.innerHTML = `<h2 class="spotify-recent__title">Ouvidos recentemente</h2>${body}
+  panel.innerHTML = `<h2 class="spotify-recent__title">Álbuns ouvidos recentemente</h2>${body}
     <p class="spotify-foot">Conectado${status.displayName ? ` como ${escapeHTML(status.displayName)}` : ''}. <button class="stat-btn" type="button" id="spotify-disconnect">Desconectar</button></p>`;
   document.getElementById('spotify-disconnect').addEventListener('click', async ({ currentTarget: button }) => {
     button.disabled = true;

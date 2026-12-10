@@ -67,6 +67,7 @@ defmodule JukeboxdWeb.Router do
     get("/tracks/:id/reviews", ReviewController, :index_track)
     # logado: atividade de quem segue; visitante: atividade pública geral
     get("/feed", FeedController, :index)
+    get("/home", HomeController, :index)
     get("/users/suggestions", SocialController, :suggestions)
 
     get("/users/:handle", UserController, :show)

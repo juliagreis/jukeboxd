@@ -46,6 +46,26 @@ defmodule JukeboxdWeb.AuthControllerTest do
     assert json_response(conn, 401)
   end
 
+  test "GET /api/auth/me logado traz notificações não lidas e status do Spotify", %{conn: conn} do
+    conn =
+      post(conn, "/api/auth/register", %{
+        "name" => "Marina Alves",
+        "handle" => "marina.b",
+        "email" => "marina.b@email.com",
+        "password" => "senha123"
+      })
+
+    assert %{
+             "unreadNotifications" => 0,
+             "spotify" => %{"available" => false, "connected" => false}
+           } =
+             conn |> recycle() |> get("/api/auth/me") |> json_response(200)
+  end
+
+  test "GET /api/auth/me de visitante não traz os campos extras", %{conn: conn} do
+    assert conn |> get("/api/auth/me") |> json_response(200) == %{"user" => nil}
+  end
+
   test "GET /api/auth/me sem sessão devolve user nulo", %{conn: conn} do
     assert %{"user" => nil} = conn |> get("/api/auth/me") |> json_response(200)
   end

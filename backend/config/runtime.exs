@@ -66,6 +66,9 @@ if config_env() == :prod do
     # ssl: true,
     url: database_url,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
+    # a instância grátis do Render é lenta: a requisição espera uma conexão livre em vez de virar erro 500
+    queue_target: 5_000,
+    queue_interval: 10_000,
     # For machines with several cores, consider starting multiple pools of `pool_size`
     # pool_count: 4,
     socket_options: maybe_ipv6
