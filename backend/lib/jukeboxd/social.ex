@@ -234,10 +234,12 @@ defmodule Jukeboxd.Social do
 
   defp present?(v), do: (is_binary(v) and String.trim(v) != "") or is_number(v)
 
-  # visitante (nil): atividade pública geral recente
+  # visitante (nil): só notas e resenhas recentes de todo mundo; favoritos e escutas ficam
+  # para quem segue a pessoa
   def feed(nil, limit) do
     Repo.all(
       from(a in Activity,
+        where: a.verb in ["rated", "reviewed"],
         order_by: [desc: a.inserted_at, desc: a.id],
         limit: ^max(1, min(limit, 100)),
         preload: [:actor]

@@ -53,6 +53,27 @@ defmodule JukeboxdWeb.AuditSliceTest do
       assert %{"data" => [%{"verb" => _, "actor" => %{"handle" => "@marina.aud"}}]} =
                Phoenix.ConnTest.build_conn() |> get("/api/feed") |> json_response(200)
     end
+
+    test "visitante vê só notas e resenhas, não favoritos", %{conn: conn, artist: artist} do
+      rated = album!(artist, title: "Com Nota")
+      favorited = album!(artist, title: "Favorito")
+
+      conn
+      |> recycle()
+      |> put("/api/albums/#{rated.id}/rating", %{"value" => 4})
+      |> json_response(200)
+
+      conn |> recycle() |> put("/api/albums/#{favorited.id}/favorite") |> response(200)
+
+      verbs =
+        Phoenix.ConnTest.build_conn()
+        |> get("/api/feed")
+        |> json_response(200)
+        |> Map.fetch!("data")
+        |> Enum.map(& &1["verb"])
+
+      assert verbs == ["rated"]
+    end
   end
 
   describe "busca de álbuns (8)" do

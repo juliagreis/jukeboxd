@@ -567,3 +567,17 @@ body.has-dialog{ overflow: hidden; }
 .recap-share__actions .btn{ display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .recap-share__links{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .recap-share__links .chip{ display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+/* Busca carregando: linhas no formato dos resultados enquanto o catálogo e o MusicBrainz respondem */
+.search-loading__text{ margin: 4px 8px 6px; font-size: .85rem; color: var(--text-muted); }
+.search-loading__row{ display: grid; grid-template-columns: 56px 1fr; gap: 16px; align-items: center; padding: 14px 8px; }
+.search-loading__row > span:first-child{ width: 56px; height: 56px; border-radius: 50%; }
+.search-loading__row i{ display: block; height: 10px; border-radius: 999px; }
+.search-loading__row i:first-child{ width: 42%; margin-bottom: 10px; }
+.search-loading__row i:last-child{ width: 26%; }
+.search-loading__row > span:first-child, .search-loading__row i{ background: var(--surface-raised); animation: search-pulse 1.4s ease-in-out infinite; }
+.search-loading__row:nth-child(3) *{ animation-delay: .15s; }
+.search-loading__row:nth-child(4) *{ animation-delay: .3s; }
+.search-loading__row:nth-child(5) *{ animation-delay: .45s; }
+@keyframes search-pulse{ 50%{ opacity: .45; } }
+@media (prefers-reduced-motion: reduce){ .search-loading__row *{ animation: none; } }
