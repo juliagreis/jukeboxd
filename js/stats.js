@@ -1,13 +1,17 @@
 /* Estatísticas pessoais servidas por /api/me/stats (totais, nota média, série mensal,
-   gêneros, rankings e melhores notas), exportação CSV e imagem PNG da retrospectiva. */
+   gêneros, rankings e melhores notas) e a imagem da retrospectiva para baixar ou compartilhar. */
 document.addEventListener('DOMContentLoaded', async () => {
   const grid = document.getElementById('stat-grid');
-  const exportButton = document.getElementById('export-btn');
-  const imageButton = document.getElementById('share-image-btn');
+  const downloadButton = document.getElementById('download-image-btn');
+  const shareButton = document.getElementById('share-btn');
+  const shareLinks = document.getElementById('share-links');
+  const preview = document.getElementById('recap-preview');
+  const note = document.getElementById('recap-note');
   const switcher = document.getElementById('year-switch');
   const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-  const IMAGE_LABEL = 'Baixar imagem da retrospectiva';
-  const EXPORT_LABEL = 'Baixar retrospecto anual (CSV)';
+  downloadButton.innerHTML = `${icon('download')} Baixar imagem`;
+  shareButton.innerHTML = `${icon('share')} Compartilhar`;
+  document.getElementById('share-copy').innerHTML = `${icon('link')} Copiar link`;
 
   grid.setAttribute('aria-live', 'polite');
   switcher.setAttribute('role', 'group');
@@ -17,9 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!Session.isLoggedIn) {
     lockPage(grid.closest('.container'), 'stats.html', 'Entre para ver quanto você ouviu, seus gêneros e artistas mais ouvidos.', '.stats-head');
     switcher.hidden = true;
-    exportButton.disabled = true;
-    imageButton.disabled = true;
-    imageButton.textContent = IMAGE_LABEL;
+    note.textContent = 'Entre para gerar a imagem do seu ano.';
     return;
   }
 
@@ -38,9 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function load(focusYear) {
     const id = ++requestId;
     currentStats = null;
-    exportButton.disabled = true;
-    imageButton.disabled = true;
-    imageButton.textContent = 'Preparando imagem…';
+    setRecap(null, 'Preparando imagem…');
     grid.setAttribute('aria-busy', 'true');
     grid.innerHTML = '<p role="status">Carregando estatísticas…</p>';
     try {
@@ -49,10 +49,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       currentStats = s;
       renderYears(years, focusYear);
       const has = hasData(s);
-      exportButton.disabled = !has;
-      imageButton.disabled = !has;
-      imageButton.textContent = has ? IMAGE_LABEL : 'Sem dados para gerar a imagem';
-      exportButton.textContent = EXPORT_LABEL;
+      if (has) createRecapImage(s, monthNames).then(blob => { if (id === requestId) setRecap(blob); }).catch(() => setRecap(null, 'Não foi possível gerar a imagem.'));
+      else setRecap(null, `Sem notas nem escutas em ${Number(year)} para montar a imagem.`);
 
       grid.innerHTML = `${has ? '' : `<p class="empty-state" style="grid-column:1/-1">Você ainda não registrou escutas nem avaliações em ${Number(year)}. Registre escutas nas páginas de álbum e faixa para ver sua retrospectiva.</p>`}<div class="card stat-card"><div class="stat-card__value">${Number(s.listens || 0).toLocaleString('pt-BR')}</div><div class="stat-card__label">${Number(s.listens) === 1 ? 'escuta registrada' : 'escutas registradas'}</div></div><div class="card stat-card"><div class="stat-card__value">${Number(s.albums || 0)}</div><div class="stat-card__label">${Number(s.albums) === 1 ? 'álbum diferente' : 'álbuns diferentes'}</div></div><div class="card stat-card"><div class="stat-card__value">${Number(s.artists || 0)}</div><div class="stat-card__label">${Number(s.artists) === 1 ? 'artista diferente' : 'artistas diferentes'}</div></div><div class="card stat-card"><div class="stat-card__value">${Number(s.averageRating || 0).toFixed(1).replace('.', ',')}</div><div class="stat-card__label">nota média no ano</div></div>`;
 
@@ -68,65 +66,64 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('top-rated').innerHTML = (s.topRated || []).map((a, i) => `<a class="rank-row" href="album.html?id=${encodeURIComponent(a.id)}"><span class="rank">${i + 1}</span><span class="cover"><img src="${escapeHTML(a.cover || '')}" alt=""></span><span>${escapeHTML(a.title)}<br>${renderStars(Number(a.rating || 0))}</span></a>`).join('') || emptyNote(`Você ainda não avaliou álbuns em ${year}.`);
     } catch (error) {
       if (id !== requestId) return;
-      imageButton.textContent = 'Imagem indisponível';
+      setRecap(null, 'Imagem indisponível.');
       grid.innerHTML = `<p role="alert">${escapeHTML(errorMessage(error, 'Não foi possível carregar as estatísticas.'))} <button class="btn btn--ghost btn--sm" id="retry-stats" type="button">Tentar novamente</button></p>`;
       document.getElementById('retry-stats')?.addEventListener('click', () => load());
     } finally { if (id === requestId) grid.removeAttribute('aria-busy'); }
   }
-  await load();
 
-  /* ---- CSV ------------------------------------------------------------------ */
-  // Células de texto que começam com = + - @ viram fórmulas no Excel; o apóstrofo evita isso.
-  const csvCell = value => {
-    let text = String(value ?? '');
-    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-    return `"${text.replaceAll('"', '""')}"`;
-  };
-  function download(blob, fileName) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
+  /* ---- imagem: prévia, baixar e compartilhar ------------------------------------ */
+  let recapBlob = null;
+  let previewUrl = null;
+  function setRecap(blob, message = '') {
+    recapBlob = blob;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = blob ? URL.createObjectURL(blob) : null;
+    preview.hidden = !blob;
+    if (blob) preview.src = previewUrl;
+    note.hidden = Boolean(blob);
+    note.textContent = message;
+    downloadButton.disabled = !blob;
+    shareButton.disabled = !blob;
+    shareLinks.hidden = true;
+    shareButton.setAttribute('aria-expanded', 'false');
+  }
+  const fileName = () => `jukeboxd-${currentStats.year}.png`;
+  const shareText = () => `Meu ${currentStats.year} em música no Jukeboxd: ${plural(currentStats.listens, 'escuta')} e ${plural(currentStats.albums, 'álbum', 'álbuns')}.`;
+  const siteUrl = () => new URL('index.html', location.href).href;
+
+  downloadButton.addEventListener('click', () => {
+    if (!recapBlob) return;
+    const url = URL.createObjectURL(recapBlob);
+    const link = Object.assign(document.createElement('a'), { href: url, download: fileName() });
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  exportButton.addEventListener('click', () => {
-    if (!currentStats) return;
-    try {
-      const s = currentStats;
-      const rows = [['Retrospecto Jukeboxd', s.year], ['Escutas', s.listens], ['Álbuns diferentes', s.albums], ['Artistas diferentes', s.artists], ['Nota média', s.averageRating], ['Mês', 'Escutas'], ...(s.listensByMonth || []).map(m => [monthNames[m.month - 1], m.count]), ['Gênero', 'Percentual'], ...(s.topGenres || []).map(g => [g.name, `${g.pct}%`]), ['Álbum mais ouvido', 'Escutas'], ...(s.topAlbums || []).map(a => [a.title, a.listens]), ['Artista mais ouvido', 'Escutas'], ...(s.topArtists || []).map(a => [a.name, a.listens]), ['Melhor avaliado', 'Nota'], ...(s.topRated || []).map(a => [a.title, a.rating])];
-      const csv = '﻿' + rows.map(row => row.map(csvCell).join(';')).join('\r\n');
-      download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `jukeboxd-retrospecto-${s.year}.csv`);
-      showToast('CSV da retrospectiva gerado.');
-    } catch (error) { showToast('Não foi possível gerar o CSV.', 'error'); }
   });
 
-  /* ---- imagem PNG (gerada no navegador; compartilha quando o navegador permite) -- */
-  imageButton.addEventListener('click', async () => {
-    if (!currentStats) return;
-    setBusy(imageButton, true, 'Gerando imagem…');
-    try {
-      const blob = await createRecapImage(currentStats, monthNames);
-      const fileName = `jukeboxd-retrospecto-${currentStats.year}.png`;
-      // compartilhar só em tela de toque (celular); no computador o botão baixa o arquivo
-      if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.share && typeof File !== 'undefined') {
-        const file = new File([blob], fileName, { type: 'image/png' });
-        if (navigator.canShare({ files: [file] })) {
-          await navigator.share({ title: `Meu ano musical de ${currentStats.year}`, files: [file] });
-          return;
-        }
-      }
-      download(blob, fileName);
-      showToast('Imagem da retrospectiva gerada.');
-    } catch (error) {
-      if (error.name !== 'AbortError') showToast('Não foi possível gerar a imagem da retrospectiva.', 'error');
-    } finally {
-      setBusy(imageButton, false);
+  // menu de compartilhar do sistema, com a imagem; sem ele, os atalhos abaixo do botão
+  shareButton.addEventListener('click', async () => {
+    if (!recapBlob) return;
+    const file = typeof File !== 'undefined' ? new File([recapBlob], fileName(), { type: 'image/png' }) : null;
+    if (file && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: `Meu ano em música de ${currentStats.year}`, text: shareText() }); return; }
+      catch (error) { if (error.name === 'AbortError') return; }
     }
+    const open = shareLinks.hidden;
+    const text = `${shareText()} ${siteUrl()}`;
+    document.getElementById('share-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    document.getElementById('share-x').href = `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
+    shareLinks.hidden = !open;
+    shareButton.setAttribute('aria-expanded', String(open));
   });
+
+  document.getElementById('share-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(`${shareText()} ${siteUrl()}`); showToast('Link copiado.'); }
+    catch { showToast('Não foi possível copiar o link.', 'error'); }
+  });
+
+  await load();
 });
 
 function createRecapImage(stats, monthNames) {

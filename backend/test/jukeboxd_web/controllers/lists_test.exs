@@ -30,6 +30,20 @@ defmodule JukeboxdWeb.ListsTest do
              conn |> recycle() |> get("/api/lists/#{list_id}") |> json_response(200)
   end
 
+  test "listas trazem até 4 capas dos álbuns, na ordem, sem placeholder", ctx do
+    %{conn: conn, one: one, two: two, list_id: list_id} = ctx
+    Repo.update!(Ecto.Changeset.change(one, cover_url: "https://c/um.jpg"))
+    Repo.update!(Ecto.Changeset.change(two, cover_url: "/images/cover-placeholder.svg"))
+    add_item(conn, list_id, two)
+    add_item(conn, list_id, one)
+
+    assert %{"data" => [%{"id" => ^list_id, "covers" => ["https://c/um.jpg"]}]} =
+             conn |> recycle() |> get("/api/users/marina.lst/lists") |> json_response(200)
+
+    assert %{"data" => %{"covers" => ["https://c/um.jpg"]}} =
+             conn |> recycle() |> get("/api/lists/#{list_id}") |> json_response(200)
+  end
+
   test "título em branco devolve 422", %{conn: conn} do
     resp = conn |> recycle() |> post("/api/lists", %{"title" => ""})
     assert %{"errors" => %{"title" => [_ | _]}} = json_response(resp, 422)

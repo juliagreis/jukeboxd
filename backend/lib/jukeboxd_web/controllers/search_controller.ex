@@ -61,7 +61,7 @@ defmodule JukeboxdWeb.SearchController do
 
   defp fetch_results("lists", conn, _paged_params, query, sort, limit, page) do
     Lists.search_visible(query, conn.assigns.current_user, limit + 1, page, list_sort(sort))
-    |> Enum.map(&serialize_list/1)
+    |> JukeboxdWeb.ListController.serialize_all()
   end
 
   defp fetch_results(_type, _conn, paged_params, _query, _sort, _limit, _page) do
@@ -100,19 +100,6 @@ defmodule JukeboxdWeb.SearchController do
   defp list_sort("recent"), do: "recent"
   defp list_sort("title"), do: "title"
   defp list_sort(_), do: "popular"
-
-  defp serialize_list(list),
-    do: %{
-      id: list.id,
-      title: list.title,
-      description: list.description,
-      isPublic: list.is_public,
-      kind: list.kind,
-      ranked: list.ranked,
-      likesCount: list.likes_count,
-      itemsCount: list.items_count,
-      userId: list.user_id
-    }
 
   def sync(conn, %{"mbid" => mbid}) do
     with {:ok, album} <- Catalog.sync_release_group(mbid) do

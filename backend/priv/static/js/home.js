@@ -164,7 +164,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     popularEl.innerHTML = albums.slice(0, 4).map(a => `<li><a class="cover" href="album.html?id=${encodeURIComponent(a.id)}" style="width:42px;height:42px" aria-hidden="true" tabindex="-1"><img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="42" height="42" loading="lazy" decoding="async"></a><div class="who"><a href="album.html?id=${encodeURIComponent(a.id)}">${escapeHTML(a.title)}</a><span>${artistLink(a.artist, a.artistId)}</span></div></li>`).join('');
     if (current) {
-      recEl.innerHTML = recommendations.data.map(albumTileHTML).join('') || '<p class="empty-state">Registre escutas para personalizar suas recomendações.</p>';
+      recEl.innerHTML = recommendations.data.map(albumTileHTML).join('') || '<p class="empty-state">Dê nota a alguns álbuns para receber recomendações do seu gosto.</p>';
     } else {
       document.getElementById('rec-heading').textContent = 'Melhor avaliados';
       recEl.innerHTML = recommendations.data.map(albumTileHTML).join('') || '<p class="empty-state">Ainda não há álbuns avaliados.</p>';

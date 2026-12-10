@@ -284,6 +284,9 @@ document.addEventListener('error', (event) => {
 /* ---- ícones (iconmcp, contorno 1.5) ---------------------------------------
    icon('heart', { filled: true }) preenche o desenho (curtido, favoritado). */
 const ICON_PATHS = {
+  download: '<line x1="8" y1="2.25" x2="8" y2="9.25"/><path d="M4.75 6 L8 9.25 L11.25 6"/><path d="M2.5 10.5 L2.5 12 C2.5 12.828 3.172 13.5 4 13.5 L12 13.5 C12.828 13.5 13.5 12.828 13.5 12 L13.5 10.5"/>',
+  share: '<line x1="5.77" y1="7.14" x2="10.23" y2="4.61"/><line x1="5.77" y1="8.86" x2="10.23" y2="11.39"/><circle cx="11.75" cy="3.75" r="1.75"/><circle cx="4.25" cy="8" r="1.75"/><circle cx="11.75" cy="12.25" r="1.75"/>',
+  link: '<g transform="rotate(-45 8 8)"><path d="M7 5.75 H4.75 A2.25 2.25 0 0 0 4.75 10.25 H7"/><path d="M9 5.75 H11.25 A2.25 2.25 0 0 1 11.25 10.25 H9"/><line x1="5.75" y1="8" x2="10.25" y2="8"/></g>',
   lock: '<path d="M5.25 7 V5 A2.75 2.75 0 0 1 10.75 5 V7"/><rect x="3" y="7" width="10" height="7" rx="2"/><line x1="8" y1="9.75" x2="8" y2="11.25"/>',
   bell: '<path d="M3.75 10.75 V6.5 A4.25 4.25 0 0 1 12.25 6.5 V10.75 L13.25 11.75 H2.75 Z"/><line x1="6.5" y1="13.75" x2="9.5" y2="13.75"/>',
   heart: '<path d="M8 13.25 C5.5 11.75 2 9.25 2 5.75 C2 3.9 3.4 2.5 5.15 2.5 C6.45 2.5 7.45 3.25 8 4.35 C8.55 3.25 9.55 2.5 10.85 2.5 C12.6 2.5 14 3.9 14 5.75 C14 9.25 10.5 11.75 8 13.25 Z"/>',
@@ -295,11 +298,18 @@ function icon(name, { filled = false } = {}) {
   return `<svg class="icon${filled ? ' icon--filled' : ''}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name]}</svg>`;
 }
 
-/* Capa personalizada da lista; sem ela, o ícone de sempre. */
+/* Capa da lista: a que a pessoa escolheu; senão o mosaico das capas dos álbuns; lista vazia
+   ganha uma das fotos do projeto, sorteada pelo id para não trocar a cada visita. */
+const LIST_PHOTOS = ['cha-chuva', 'palco', 'luzes', 'estrada', 'cordas'];
 function listCoverHTML(list) {
-  return list.cover
-    ? `<img class="list-cover" src="${escapeHTML(list.cover)}" alt="" loading="lazy">`
-    : `<span class="cover-placeholder" aria-hidden="true">${icon('music')}</span>`;
+  if (list.cover) return `<img class="list-cover" src="${escapeHTML(list.cover)}" alt="" loading="lazy">`;
+  const covers = (list.covers || []).slice(0, 4);
+  if (covers.length >= 4) {
+    return `<span class="list-mosaic" aria-hidden="true">${covers.map(c => `<img src="${escapeHTML(encodeURI(thumbCover(c)))}" alt="" loading="lazy">`).join('')}</span>`;
+  }
+  if (covers.length) return `<img class="list-cover" src="${escapeHTML(encodeURI(covers[0]))}" alt="" loading="lazy">`;
+  const hash = [...String(list.id || '')].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 0);
+  return `<img class="list-cover" src="images/lists/${LIST_PHOTOS[hash % LIST_PHOTOS.length]}.jpg" alt="" loading="lazy">`;
 }
 
 /** Cartão de lista (página Listas e perfil). */
