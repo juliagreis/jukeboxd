@@ -7,6 +7,11 @@ defmodule JukeboxdWeb.SearchImportTest do
   setup :set_mox_global
   setup :verify_on_exit!
 
+  setup do
+    stub(Jukeboxd.MusicBrainzMock, :cover_exists?, fn _ -> {:ok, true} end)
+    :ok
+  end
+
   defp group(id, title, secondary \\ []) do
     %{
       "id" => id,

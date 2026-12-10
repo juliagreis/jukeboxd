@@ -7,6 +7,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const params = new URLSearchParams(location.search);
   await (window.JukeboxdSessionReady || Promise.resolve(null));
   const me = Session.user;
+  // volta da autorização do Spotify: avisa e limpa o parâmetro da URL
+  const spotifyResult = params.get('spotify');
+  if (spotifyResult) {
+    showToast(spotifyResult === 'conectado' ? 'Spotify conectado.' : 'Não foi possível conectar o Spotify.', spotifyResult === 'conectado' ? undefined : 'error');
+    params.delete('spotify');
+    history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  }
   const handle = params.get('handle') || (params.get('id') ? '' : me?.handle);
   if (!handle) {
     if (me) {
@@ -25,9 +32,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   try {
     const { data: user } = await Api.user(handle);
-    const [ratingsRes, diary, reviews, favorites, lists, followers, following] = await Promise.all([
+    const [ratingsRes, diary, reviews, favorites, lists, followedLists, followers, following] = await Promise.all([
       settle(Api.userRatings(handle)), settle(Api.userDiary(handle)), settle(Api.userReviews(handle)),
-      settle(Api.userFavorites(handle)), settle(Api.userLists(handle)), settle(Api.userFollowers(handle)),
+      settle(Api.userFavorites(handle)), settle(Api.userLists(handle)), settle(Api.userFollowedLists(handle)), settle(Api.userFollowers(handle)),
       settle(Api.userFollowing(handle)),
     ]);
     const rows = result => (result.ok ? result.value.data : []);
@@ -99,11 +106,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       const isTrack = Boolean(r.trackId);
       const title = isTrack ? r.track.title : r.album.title;
       const href = isTrack ? `track.html?id=${encodeURIComponent(r.trackId)}` : `album.html?id=${encodeURIComponent(r.albumId)}`;
-      return `<article class="review"><div><div class="review__head"><strong>${escapeHTML(title)}</strong><span class="pill">${isTrack ? 'Faixa' : 'Álbum'}</span>${r.rating ? renderStars(Number(r.rating)) : ''}<time datetime="${escapeHTML(r.date)}">${new Date(r.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(r.body)}</p><a href="${href}">Ver ${isTrack ? 'faixa' : 'álbum'}<span class="sr-only"> ${escapeHTML(title)}</span></a></div></article>`;
+      const cover = (r.album || r.track?.album)?.cover;
+      return `<article class="review review--card">${cover ? `<a class="review__cover" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escapeHTML(cover)}" alt="" loading="lazy"></a>` : ''}<div><div class="review__head"><strong>${escapeHTML(title)}</strong><span class="pill">${isTrack ? 'Faixa' : 'Álbum'}</span>${r.rating ? renderStars(Number(r.rating)) : ''}<time datetime="${escapeHTML(r.date)}">${new Date(r.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(r.body)}</p><a href="${href}">Ver ${isTrack ? 'faixa' : 'álbum'}<span class="sr-only"> ${escapeHTML(title)}</span></a></div></article>`;
     };
     fillPanel('reviews-panel', reviews, 'Nenhuma resenha publicada.', 'resenhas', renderReview, page => Api.userReviews(handle, { page }));
     fillPanel('favorites-panel', favorites, 'Nenhum álbum favoritado.', 'favoritos', albumTileHTML);
-    fillPanel('lists-panel', lists, 'Nenhuma lista criada.', 'listas', l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers">${listCoverHTML(l)}</div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta">${plural(l.itemsCount, 'álbum', 'álbuns')} ${icon('heart')}<span class="sr-only">curtidas:</span> ${Number(l.likesCount || 0)}</div></a>`);
+    fillPanel('lists-panel', lists, 'Nenhuma lista criada.', 'listas', listCardHTML);
+    if (followedLists.ok && followedLists.value.data.length) {
+      const section = document.createElement('section');
+      section.className = 'followed-lists';
+      section.innerHTML = `<h3>Listas que segue</h3><div class="grid-lists">${followedLists.value.data.map(listCardHTML).join('')}</div>`;
+      document.getElementById('lists-panel').parentElement.append(section);
+    }
+    if (isMe) {
+      const listsPanel = document.getElementById('lists-panel');
+      const bar = document.createElement('div');
+      bar.className = 'panel-actions';
+      bar.innerHTML = `<button class="btn btn--primary btn--sm" type="button">Nova lista</button>`;
+      bar.querySelector('button').addEventListener('click', openNewListDialog);
+      listsPanel.before(bar);
+    }
 
     /* ---- seguir -------------------------------------------------------- */
     function setFollowing(value) {
@@ -126,6 +148,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         showToast(user.following ? `Você segue ${user.name}.` : `Você deixou de seguir ${user.name}.`);
       } catch (error) { showToast(errorMessage(error), 'error'); } finally { button.disabled = false; }
     });
+
+    if (isMe) renderSpotifyBox();
 
     /* ---- editar perfil (diálogo com erro por campo) ------------------------ */
     document.getElementById('edit-profile')?.addEventListener('click', async () => {
@@ -177,7 +201,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       try {
         const { data } = await Api.uploadAvatar(file);
         document.getElementById('profile-avatar').innerHTML = avatarHTML({ ...user, avatar: data.avatar }, 104);
-        document.querySelectorAll('.nav__avatar img').forEach(img => { img.src = data.avatar; });
+        document.querySelectorAll('[data-current-user-initial]').forEach(el => { el.innerHTML = avatarHTML({ ...user, avatar: data.avatar }, 34); });
         showToast('Avatar atualizado.');
       } catch (error) {
         avatarError.textContent = error.errors?.avatar?.join(' ') || (error.status === 413 ? 'A imagem deve ter no máximo 2 MB.' : errorMessage(error, 'Não foi possível enviar a imagem.'));
@@ -264,3 +288,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     el.innerHTML = countHTML(n, singular, pluralForm);
   }
 });
+
+/* Bloco "Spotify" do próprio perfil; sem as variáveis no servidor (available=false) nada aparece. */
+async function renderSpotifyBox() {
+  const box = document.getElementById('spotify-box');
+  if (!box) return;
+  let status;
+  try { status = await Api.spotifyStatus(); } catch { return; }
+  if (!status.available) { box.hidden = true; return; }
+  box.innerHTML = status.connected
+    ? `<p>Spotify: <strong>Conectado${status.displayName ? ` como ${escapeHTML(status.displayName)}` : ''}</strong></p><button class="btn btn--ghost btn--sm" type="button" id="spotify-disconnect">Desconectar</button>`
+    : '<p>Conecte o Spotify para receber sugestões do que você anda ouvindo.</p><a class="btn btn--primary btn--sm" href="/api/spotify/connect">Conectar Spotify</a>';
+  box.hidden = false;
+  document.getElementById('spotify-disconnect')?.addEventListener('click', async ({ currentTarget: button }) => {
+    button.disabled = true;
+    try {
+      await Api.disconnectSpotify();
+      showToast('Spotify desconectado.');
+      renderSpotifyBox();
+    } catch (error) {
+      showToast(errorMessage(error), 'error');
+      button.disabled = false;
+    }
+  });
+}

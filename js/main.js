@@ -38,7 +38,8 @@ document.addEventListener('DOMContentLoaded', () => {
       Session.save(user);
       rememberLogin(true);
       document.querySelectorAll('[data-current-user-name]').forEach(el => { el.textContent = user.name; });
-      document.querySelectorAll('[data-current-user-initial]').forEach(el => { el.textContent = user.name.charAt(0); });
+      // foto de perfil no cabeçalho (sem foto, a inicial colorida)
+      document.querySelectorAll('[data-current-user-initial]').forEach(el => { el.innerHTML = avatarHTML(user, 34); });
       document.querySelectorAll('[data-auth-visitor]').forEach(el => { el.hidden = true; });
       document.querySelectorAll('[data-auth-user]').forEach(el => { el.hidden = false; });
       return user;
@@ -285,6 +286,26 @@ function listCoverHTML(list) {
     : `<span class="cover-placeholder" aria-hidden="true">${icon('music')}</span>`;
 }
 
+/** Cartão de lista (página Listas e perfil). */
+function listCardHTML(l) {
+  return `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers">${listCoverHTML(l)}</div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${plural(l.itemsCount, 'álbum', 'álbuns')}</span><span>${icon('heart')} ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`;
+}
+
+/** Cria uma lista pelo diálogo padrão e abre a página dela (usado em Listas e no perfil). */
+async function openNewListDialog() {
+  const created = await openDialog({
+    title: 'Nova lista',
+    submitLabel: 'Criar lista',
+    fields: [
+      { name: 'title', label: 'Nome da lista', required: true, min: 2, max: 160, requiredMessage: 'Dê um nome à lista.' },
+      { name: 'description', label: 'Descrição (opcional)', type: 'textarea', max: 1000, rows: 3 },
+      { name: 'isPublic', label: 'Lista pública (visível para todas as pessoas)', type: 'checkbox', value: true },
+    ],
+    onSubmit: values => Api.createList({ title: values.title, description: values.description, isPublic: values.isPublic !== false }),
+  });
+  if (created) location.href = `list-detail.html?id=${encodeURIComponent(created.data.id)}`;
+}
+
 /* ---- conteúdo só para quem entrou ---------------------------------------- */
 /* Prévia desfocada da tela, com Entrar e Criar conta por cima. `next` é a página para voltar depois do login. */
 function loginGateHTML(next, message) {
@@ -308,7 +329,7 @@ function albumTileHTML(album) {
   const safeId = encodeURIComponent(String(album.id)).replace(/'/g, '%27');
   const fallback = 'images/cover-placeholder.svg';
   return `
-  <a class="album-tile" href="album.html?id=${safeId}">
+  <a class="album-tile" href="${album.href ? escapeHTML(album.href) : `album.html?id=${safeId}`}">
     <div class="cover"><img src="${escapeHTML(encodeURI(album.cover || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" loading="lazy" onerror="this.onerror=null;this.src='${fallback}'"></div>
     <div class="album-tile__title">${escapeHTML(album.title)}</div>
     <div class="album-tile__artist">${escapeHTML(album.artist)}</div>
@@ -621,8 +642,10 @@ function setupBell() {
     const who = `<strong>${escapeHTML(n.actor.name)}</strong>`;
     const title = n.review ? escapeHTML(n.review.albumTitle) : '';
     const text = n.type === 'follow' ? `${who} começou a seguir você`
+      : n.type === 'list_item' ? `${who} adicionou <strong>${escapeHTML(n.album?.title || 'um álbum')}</strong> à lista <strong>${escapeHTML(n.list?.title || '')}</strong>`
       : n.type === 'review_like' ? `${who} curtiu sua resenha de ${title}` : `${who} comentou na sua resenha de ${title}`;
-    const href = n.type === 'follow' || !n.review ? profileHref(n.actor) : albumHref(n);
+    const href = n.type === 'list_item' && n.list ? `list-detail.html?id=${encodeURIComponent(n.list.id)}`
+      : n.type === 'follow' || !n.review ? profileHref(n.actor) : albumHref(n);
     return `<li class="${n.read ? '' : 'is-unread'}"><a href="${href}">${n.read ? '' : '<span class="sr-only">não lida</span>'}${avatarHTML(n.actor, 28)}<span>${text}</span><time datetime="${escapeHTML(n.insertedAt)}">${escapeHTML(relativeTime(n.insertedAt))}</time></a></li>`;
   };
   const paint = ({ data, unreadCount }) => {

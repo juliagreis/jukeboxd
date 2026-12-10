@@ -28,13 +28,13 @@ test('o back-end recusa senha errada', async ({ page }) => {
 });
 
 test('visitante encontra um álbum do banco e é convidado a entrar para avaliar', async ({ page }) => {
-  await abrirAlbum(page, 'Disco de Vidro');
+  await abrirAlbum(page, 'The Life of a Showgirl');
   await expect(page.getByRole('link', { name: 'Entre para avaliar' })).toBeVisible();
 });
 
 test('nota dada por quem entrou fica gravada depois de recarregar a página', async ({ page }) => {
   await entrar(page);
-  await abrirAlbum(page, 'Terra Firme');
+  await abrirAlbum(page, 'I Barely Know Her');
   await page.getByRole('button', { name: '3 estrelas' }).first().click({ position: { x: 20, y: 11 } });
   await expect(page.getByText('Avaliação salva: 3 de 5.')).toBeVisible();
 

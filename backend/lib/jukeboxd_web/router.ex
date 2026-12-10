@@ -20,6 +20,26 @@ defmodule JukeboxdWeb.Router do
     plug(JukeboxdWeb.Plugs.RequireAuth)
   end
 
+  # Navegação do navegador (ida e volta do Spotify): sessão e usuário, sem exigir JSON.
+  # Só GET, então o CSRF não se aplica; a callback se protege pelo `state`.
+  pipeline :browser_nav do
+    plug(:fetch_session)
+    plug(JukeboxdWeb.Plugs.FetchCurrentUser)
+  end
+
+  scope "/api/spotify", JukeboxdWeb do
+    pipe_through(:browser_nav)
+
+    # sem login a callback volta para o perfil com erro, em vez de um 401 em JSON
+    get("/callback", SpotifyController, :callback)
+  end
+
+  scope "/api/spotify", JukeboxdWeb do
+    pipe_through([:browser_nav, :authenticated])
+
+    get("/connect", SpotifyController, :connect)
+  end
+
   # Rotas públicas (visitantes podem navegar pelo catálogo, perfis e resenhas)
   scope "/api", JukeboxdWeb do
     pipe_through(:api)
@@ -55,6 +75,7 @@ defmodule JukeboxdWeb.Router do
     get("/users/:handle/reviews", UserController, :reviews)
     get("/users/:handle/favorites", UserController, :favorites)
     get("/users/:handle/lists", ListController, :by_user)
+    get("/users/:handle/followed-lists", ListController, :followed_by_user)
     get("/users/:handle/followers", SocialController, :followers)
     get("/users/:handle/following", SocialController, :following)
     get("/lists", ListController, :index)
@@ -78,6 +99,9 @@ defmodule JukeboxdWeb.Router do
     get("/recommendations", RecommendationController, :index)
     get("/me/stats", StatsController, :show)
     get("/me/stats/years", StatsController, :years)
+    get("/spotify/status", SpotifyController, :status)
+    get("/spotify/suggestions", SpotifyController, :suggestions)
+    delete("/spotify", SpotifyController, :delete)
     put("/users/:handle/follow", SocialController, :follow)
     delete("/users/:handle/follow", SocialController, :unfollow)
     post("/lists", ListController, :create)

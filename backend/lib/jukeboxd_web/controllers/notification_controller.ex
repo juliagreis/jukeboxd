@@ -8,7 +8,13 @@ defmodule JukeboxdWeb.NotificationController do
     {items, unread} = Social.list_notifications(conn.assigns.current_user.id)
 
     data =
-      Enum.map(items, fn %{notification: n, actor: actor, review: review} ->
+      Enum.map(items, fn %{
+                           notification: n,
+                           actor: actor,
+                           review: review,
+                           list: list,
+                           album: album
+                         } ->
         %{
           id: n.id,
           type: n.type,
@@ -17,7 +23,9 @@ defmodule JukeboxdWeb.NotificationController do
           actor: Serializers.user(actor),
           review:
             review.id &&
-              %{id: review.id, albumId: review.album_id, albumTitle: review.album_title}
+              %{id: review.id, albumId: review.album_id, albumTitle: review.album_title},
+          list: list.id && %{id: list.id, title: list.title},
+          album: album.id && %{id: album.id, title: album.title}
         }
       end)
 

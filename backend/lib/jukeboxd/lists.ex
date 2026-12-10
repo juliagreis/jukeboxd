@@ -21,7 +21,8 @@ defmodule Jukeboxd.Lists do
 
     query =
       case {user, params["filter"]} do
-        {nil, "mine"} -> where(base, [l], false)
+        {nil, f} when f in ["mine", "following"] -> where(base, [l], false)
+        {u, "following"} -> followed_query(u.id, u)
         {nil, _} -> where(base, [l], l.is_public)
         {u, "mine"} -> where(base, [l], l.user_id == ^u.id)
         {u, _} -> where(base, [l], l.is_public or l.user_id == ^u.id)
@@ -34,6 +35,22 @@ defmodule Jukeboxd.Lists do
 
     Repo.all(query)
   end
+
+  @doc "Listas que `user_id` segue e que `viewer` pode ver (públicas ou dele), mais recentes primeiro."
+  def followed_by(user_id, viewer), do: Repo.all(followed_query(user_id, viewer))
+
+  defp followed_query(user_id, viewer) do
+    from(l in List,
+      join: f in ListFollow,
+      on: f.list_id == l.id,
+      where: f.user_id == ^user_id,
+      order_by: [desc: f.inserted_at, desc: l.id]
+    )
+    |> visible_to(viewer)
+  end
+
+  defp visible_to(query, nil), do: where(query, [l], l.is_public)
+  defp visible_to(query, v), do: where(query, [l], l.is_public or l.user_id == ^v.id)
 
   @doc "Listas de um usuário: o dono vê todas, os outros só as públicas."
   def list_for_user(owner_id, viewer) do
@@ -189,13 +206,13 @@ defmodule Jukeboxd.Lists do
 
   def add_item(%List{id: list_id, user_id: owner}, user, attrs) when owner == user.id do
     with {:ok, album} <- Catalog.fetch_album(attrs["albumId"]) do
-      Repo.transaction(fn -> do_add_item(list_id, album, attrs) end)
+      Repo.transaction(fn -> do_add_item(list_id, owner, album, attrs) end)
     end
   end
 
   def add_item(_list, _user, _attrs), do: {:error, :forbidden}
 
-  defp do_add_item(list_id, album, attrs) do
+  defp do_add_item(list_id, owner_id, album, attrs) do
     Repo.one(from(l in List, where: l.id == ^list_id, lock: "FOR UPDATE"))
     item_count = Repo.aggregate(from(i in ListItem, where: i.list_id == ^list_id), :count)
 
@@ -227,6 +244,7 @@ defmodule Jukeboxd.Lists do
     case result do
       {:ok, item} ->
         refresh_counts(list_id)
+        notify_followers(list_id, owner_id, album.id)
         item
 
       {:error, changeset} ->
@@ -327,6 +345,17 @@ defmodule Jukeboxd.Lists do
   end
 
   ## Internos
+
+  # Só lista pública avisa: seguidor de lista privada nem deveria ver o que entra nela.
+  defp notify_followers(list_id, owner_id, album_id) do
+    if Repo.exists?(from(l in List, where: l.id == ^list_id and l.is_public)) do
+      from(f in ListFollow, where: f.list_id == ^list_id, select: f.user_id)
+      |> Repo.all()
+      |> Enum.each(
+        &Social.notify("list_item", owner_id, &1, nil, %{list_id: list_id, album_id: album_id})
+      )
+    end
+  end
 
   # Recalcula os contadores a partir das tabelas, então nunca ficam fora de sincronia.
   defp refresh_counts(list_id) do

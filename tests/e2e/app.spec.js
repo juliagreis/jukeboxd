@@ -333,17 +333,46 @@ test.describe('perfil e sino', () => {
     await mock(page, [
       { id: 'n1', type: 'follow', insertedAt: at, actor: bia, review: null },
       { id: 'n2', type: 'review_like', insertedAt: at, actor: bia, review: { id: 'r1', albumId: 'album-1', albumTitle: 'Disco de Teste' } },
+      { id: 'n3', type: 'list_item', insertedAt: at, actor: bia, review: null, list: { id: 'l9', title: 'Synth-pop essencial' }, album: { id: 'a9', title: 'Fita Cassete' } },
     ]);
     await page.goto('/index.html');
-    await expect(page.locator('.bell__badge')).toHaveText('2');
+    await expect(page.locator('.bell__badge')).toHaveText('3');
     await page.getByRole('button', { name: /Notificações/ }).click();
     await expect(page.getByText('Bia começou a seguir você')).toBeVisible();
     await expect(page.getByText('Bia curtiu sua resenha de Disco de Teste')).toBeVisible();
+    await expect(page.getByText('Bia adicionou Fita Cassete à lista Synth-pop essencial')).toBeVisible();
+    await expect(page.locator('.bell__list a[href="list-detail.html?id=l9"]')).toHaveCount(1);
     await page.getByRole('button', { name: 'Marcar todas como lidas' }).click();
     await expect(page.locator('.bell__badge')).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.locator('.bell__panel')).toBeHidden();
   });
+});
+
+test('aba Seguindo mostra as listas seguidas', async ({ page }) => {
+  const seguida = { id: 'l7', title: 'Synth-pop essencial', isPublic: true, likesCount: 3, itemsCount: 4, userId: 'u2', cover: null };
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { id: 'u1', name: 'Marina', handle: '@marina.a' } } });
+    if (url.pathname === '/api/lists') return route.fulfill({ json: { data: url.searchParams.get('filter') === 'following' ? [seguida] : [] } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/lists.html');
+  await page.getByRole('tab', { name: 'Seguindo' }).click();
+  await expect(page.locator('.list-card__title')).toHaveText('Synth-pop essencial');
+});
+
+test('visitante vê o convite na aba Seguindo', async ({ page }) => {
+  await page.route('**/api/**', route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
+    if (pathname === '/api/auth/me') return route.fulfill({ status: 401, json: { error: { message: 'Não autenticado' } } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/lists.html');
+  await page.getByRole('tab', { name: 'Seguindo' }).click();
+  await expect(page.getByText('Entre para ver as listas que você segue.')).toBeVisible();
 });
 
 test('dono da lista troca a capa, remove e edita o nome', async ({ page }) => {
@@ -377,4 +406,48 @@ test('escapeHTML escapa aspas para uso dentro de atributos', async ({ page }) =>
   await page.goto('/index.html');
   const out = await page.evaluate(() => escapeHTML(`" onmouseover=alert(1) x='<b>`));
   expect(out).toBe('&quot; onmouseover=alert(1) x=&#39;&lt;b&gt;');
+});
+
+test.describe('Spotify', () => {
+  const me = { id: 'u1', name: 'Marina', handle: '@marina.a' };
+  const mockApi = (page, extra) => page.route('**/api/**', route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
+    if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me } });
+    if (pathname === '/api/users/marina.a') return route.fulfill({ json: { data: { ...me, joined: '2026' } } });
+    if (extra[pathname]) return route.fulfill({ json: extra[pathname] });
+    return route.fulfill({ json: { data: [] } });
+  });
+
+  test('perfil mostra Conectar quando disponível e não conectado', async ({ page }) => {
+    await mockApi(page, { '/api/spotify/status': { available: true, connected: false, displayName: null } });
+    await page.goto('/profile.html?spotify=conectado');
+    await expect(page.getByRole('link', { name: 'Conectar Spotify' })).toHaveAttribute('href', '/api/spotify/connect');
+    await expect(page.getByText('Spotify conectado.')).toBeVisible();
+    await expect(page).toHaveURL(/\/profile\.html$/);
+  });
+
+  test('perfil sem Spotify configurado não mostra o bloco', async ({ page }) => {
+    await mockApi(page, { '/api/spotify/status': { available: false, connected: false, displayName: null } });
+    await page.goto('/profile.html');
+    await expect(page.getByRole('heading', { name: 'Marina' })).toBeVisible();
+    await expect(page.locator('#spotify-box')).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Conectar Spotify' })).toHaveCount(0);
+  });
+
+  test('home mostra Do seu Spotify com as sugestões', async ({ page }) => {
+    await mockApi(page, {
+      '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
+      '/api/spotify/suggestions': {
+        toRate: [album, { title: 'Fora do Catálogo', artist: 'Outra Banda', cover: '/images/cover-placeholder.svg', searchQuery: 'Fora do Catálogo Outra Banda' }],
+        fromTopArtists: [{ ...album, id: 'album-2', title: 'Outro Disco' }],
+      },
+    });
+    await page.goto('/index.html');
+    await expect(page.getByRole('heading', { name: 'Do seu Spotify' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Você ouviu, que tal avaliar?' })).toBeVisible();
+    await expect(page.locator('#spotify-to-rate-grid a').first()).toHaveAttribute('href', 'album.html?id=album-1');
+    await expect(page.locator('#spotify-to-rate-grid a').nth(1)).toHaveAttribute('href', 'search.html?q=Fora%20do%20Cat%C3%A1logo%20Outra%20Banda');
+    await expect(page.locator('#spotify-top-grid .album-tile__title')).toHaveText('Outro Disco');
+  });
 });

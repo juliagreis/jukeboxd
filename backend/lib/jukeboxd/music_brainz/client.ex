@@ -40,6 +40,23 @@ defmodule Jukeboxd.MusicBrainz.Client do
   @impl true
   def release_tracks(mbid), do: get("/release/#{mbid}", params: [inc: "recordings", fmt: "json"])
 
+  @impl true
+  def cover_exists?(mbid) do
+    user_agent =
+      Application.get_env(:jukeboxd, :music_brainz_user_agent, "Jukeboxd/0.1 (local development)")
+
+    case Req.head("https://coverartarchive.org/release-group/#{mbid}/front-500",
+           headers: [{"user-agent", user_agent}],
+           receive_timeout: 3_000,
+           retry: false
+         ) do
+      {:ok, %{status: status}} when status in 200..299 -> {:ok, true}
+      {:ok, %{status: 404}} -> {:ok, false}
+      {:ok, %{status: status}} -> {:error, {:http, status}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   defp get(path, options) do
     request(path, options, @max_request_retries)
   end

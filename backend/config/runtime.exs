@@ -23,6 +23,11 @@ end
 config :jukeboxd, JukeboxdWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# Spotify: sem as duas variáveis o app funciona normal e o botão de conectar some.
+config :jukeboxd, :spotify,
+  client_id: System.get_env("SPOTIFY_CLIENT_ID"),
+  client_secret: System.get_env("SPOTIFY_CLIENT_SECRET")
+
 musicbrainz_contact = System.get_env("MUSICBRAINZ_CONTACT")
 musicbrainz_user_agent = System.get_env("MUSICBRAINZ_USER_AGENT")
 

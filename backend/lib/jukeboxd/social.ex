@@ -83,22 +83,32 @@ defmodule Jukeboxd.Social do
 
   ## Notificações
 
-  @doc "Cria a notificação (nunca para si). `follow` e `review_like` não se repetem."
-  def notify(type, actor_id, recipient_id, review_id \\ nil)
-  def notify(_type, id, id, _review_id), do: :ok
+  @doc """
+  Cria a notificação (nunca para si). `follow` e `review_like` não se repetem;
+  `list_item` não se repete para a mesma lista e álbum (`extra`: `list_id`, `album_id`).
+  """
+  def notify(type, actor_id, recipient_id, review_id \\ nil, extra \\ %{})
+  def notify(_type, id, id, _review_id, _extra), do: :ok
 
-  def notify(type, actor_id, recipient_id, review_id) do
+  def notify(type, actor_id, recipient_id, review_id, extra) do
     base =
       from(n in Notification,
         where: n.recipient_id == ^recipient_id and n.actor_id == ^actor_id and n.type == ^type
       )
 
     dup? =
-      type != "review_comment" and
+      type not in ["review_comment"] and
         Repo.exists?(
-          if review_id,
-            do: where(base, [n], n.review_id == ^review_id),
-            else: where(base, [n], is_nil(n.review_id))
+          cond do
+            review_id ->
+              where(base, [n], n.review_id == ^review_id)
+
+            extra[:list_id] ->
+              where(base, [n], n.list_id == ^extra.list_id and n.album_id == ^extra.album_id)
+
+            true ->
+              where(base, [n], is_nil(n.review_id))
+          end
         )
 
     unless dup? do
@@ -106,14 +116,16 @@ defmodule Jukeboxd.Social do
         type: type,
         actor_id: actor_id,
         recipient_id: recipient_id,
-        review_id: review_id
+        review_id: review_id,
+        list_id: extra[:list_id],
+        album_id: extra[:album_id]
       })
     end
 
     :ok
   end
 
-  @doc "As 30 mais recentes e o total de não lidas: `{[%{notification, actor, review}], n}`."
+  @doc "As 30 mais recentes e o total de não lidas: `{[%{notification, actor, review, list, album}], n}`."
   def list_notifications(user_id) do
     items =
       Repo.all(
@@ -121,13 +133,17 @@ defmodule Jukeboxd.Social do
           join: actor in assoc(n, :actor),
           left_join: r in assoc(n, :review),
           left_join: a in assoc(r, :album),
+          left_join: l in assoc(n, :list),
+          left_join: na in assoc(n, :album),
           where: n.recipient_id == ^user_id and (is_nil(n.review_id) or is_nil(r.deleted_at)),
           order_by: [desc: n.inserted_at, desc: n.id],
           limit: 30,
           select: %{
             notification: n,
             actor: actor,
-            review: %{id: r.id, album_id: a.id, album_title: a.title}
+            review: %{id: r.id, album_id: a.id, album_title: a.title},
+            list: %{id: l.id, title: l.title},
+            album: %{id: na.id, title: na.title}
           }
         )
       )

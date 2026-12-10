@@ -1,0 +1,926 @@
+[
+ {
+  "key": "manifesto",
+  "mbid": "c9e02d72-268e-46ba-8ab1-2d2e0fdd9064",
+  "title": "Manifesto Musical 2 (Ao Vivo)",
+  "artist": "Henrique & Juliano",
+  "artist_mbid": "99329c41-2069-4c12-8e8c-035fdf5127a5",
+  "year": 2024,
+  "genre": "Sertanejo",
+  "ntracks": 28,
+  "tracks": [
+   [
+    "Última Saudade (Ao Vivo)",
+    150
+   ],
+   [
+    "Seja Ex (Ao Vivo)",
+    192
+   ],
+   [
+    "Alguma Coisa (Ao Vivo)",
+    177
+   ],
+   [
+    "Meia Metade (Ao Vivo)",
+    200
+   ],
+   [
+    "Ce Me Conhece Eu Me Conheço (Ao Vivo)",
+    197
+   ],
+   [
+    "Vai Com Calma (Ao Vivo)",
+    186
+   ],
+   [
+    "Ainda Voltava (Ao Vivo)",
+    148
+   ],
+   [
+    "Romântico (Ao Vivo)",
+    184
+   ],
+   [
+    "Vítima Da Vez (Ao Vivo)",
+    165
+   ],
+   [
+    "Adeus (Ao Vivo)",
+    158
+   ]
+  ]
+ },
+ {
+  "key": "molho",
+  "mbid": "1d5b6aba-6c01-469e-8b0a-9df32355a94e",
+  "title": "MOLHO (Ao Vivo)",
+  "artist": "Grupo Menos é Mais",
+  "artist_mbid": "b6d22fe9-65f7-4992-b537-e6f4c5d77f0e",
+  "year": 2026,
+  "genre": "Pagode",
+  "ntracks": 10,
+  "tracks": [
+   [
+    "Saudade Inconveniente (Ao Vivo)",
+    185
+   ],
+   [
+    "Quebrou A Cara / Quem Ama Não Machuca / Manchete Dos Jornais (Ao Vivo)",
+    289
+   ],
+   [
+    "P do Pecado (Ao Vivo)",
+    192
+   ],
+   [
+    "Tarde Demais / Mágica / Oh! Chuva (Ao Vivo)",
+    266
+   ],
+   [
+    "Champanhe (Ao Vivo)",
+    147
+   ],
+   [
+    "Pela Última Vez (Ao Vivo)",
+    162
+   ],
+   [
+    "Queria Ser Tu / Interfone (Ao Vivo)",
+    196
+   ],
+   [
+    "Pensando Em Você / Carta Branca / Amantes (Ao Vivo)",
+    311
+   ],
+   [
+    "Aquele Lugar (Ao Vivo)",
+    168
+   ],
+   [
+    "40 Graus De Amor / A Carta / Fica (Ao Vivo)",
+    327
+   ]
+  ]
+ },
+ {
+  "key": "equilibrivm",
+  "mbid": "cea22144-1b4e-4fff-8072-6e4ceb6e85d0",
+  "title": "EQUILIBRIVM II",
+  "artist": "Anitta",
+  "artist_mbid": "d606b860-cc03-4959-a3fd-3a24bccf2560",
+  "year": 2026,
+  "genre": "Pop",
+  "ntracks": 32,
+  "tracks": [
+   [
+    "Você Já sabe",
+    165
+   ],
+   [
+    "Sal Grosso",
+    152
+   ],
+   [
+    "Não Me Cutuca",
+    156
+   ],
+   [
+    "Eu Não Sou Santa",
+    151
+   ],
+   [
+    "Feitiço",
+    173
+   ],
+   [
+    "Ponta do Pé",
+    192
+   ],
+   [
+    "Abre Caminho",
+    152
+   ],
+   [
+    "Tudo Isso",
+    215
+   ],
+   [
+    "Sem Pressa",
+    152
+   ],
+   [
+    "Deus Mãe",
+    141
+   ]
+  ]
+ },
+ {
+  "key": "vocesdeus",
+  "mbid": "4623d85b-a027-436e-9fd3-362bedc9af57",
+  "title": "Vocês & Deus, Vol. 1 (Ao Vivo no Rio de Janeiro)",
+  "artist": "Zé Neto & Cristiano",
+  "artist_mbid": "1a663c61-8b39-4fcd-bb12-bf8bc07d818b",
+  "year": 2026,
+  "genre": "Sertanejo",
+  "ntracks": 7,
+  "tracks": [
+   [
+    "Cadeira Cativa - Ao Vivo",
+    161
+   ],
+   [
+    "Quase Todo Dia - Ao Vivo",
+    184
+   ],
+   [
+    "Oi, Tudo Bem? - Ao Vivo",
+    188
+   ],
+   [
+    "Falta de Tchau - Ao Vivo",
+    194
+   ],
+   [
+    "Pai de Menina - Ao Vivo",
+    229
+   ],
+   [
+    "Cheiro de Volta - Ao Vivo",
+    168
+   ],
+   [
+    "Antes do Amor Virar Saudade - Ao Vivo",
+    172
+   ]
+  ]
+ },
+ {
+  "key": "debi",
+  "mbid": "b3073a10-2d7c-484c-b387-e49ae629da3d",
+  "title": "DeBÍ TiRAR MáS FOToS",
+  "artist": "Bad Bunny",
+  "artist_mbid": "89aa5ecb-59ad-46f5-b3eb-2d424e941f19",
+  "year": 2025,
+  "genre": "Reggaeton",
+  "ntracks": 17,
+  "tracks": [
+   [
+    "NUEVAYoL",
+    184
+   ],
+   [
+    "VOY A LLeVARTE PA PR",
+    156
+   ],
+   [
+    "BAILE INoLVIDABLE",
+    368
+   ],
+   [
+    "PERFuMITO NUEVO",
+    201
+   ],
+   [
+    "WELTiTA",
+    188
+   ],
+   [
+    "VeLDÁ",
+    235
+   ],
+   [
+    "EL CLúB",
+    223
+   ],
+   [
+    "KETU TeCRÉ",
+    251
+   ],
+   [
+    "BOKeTE",
+    216
+   ],
+   [
+    "KLOuFRENS",
+    199
+   ]
+  ]
+ },
+ {
+  "key": "arirang",
+  "mbid": "21159e3f-172e-43f6-aa7d-8e06a81fea49",
+  "title": "ARIRANG",
+  "artist": "BTS",
+  "artist_mbid": "0d79fe8e-ba27-4859-bb8c-2f255f346853",
+  "year": 2026,
+  "genre": "K-pop",
+  "ntracks": 16,
+  "tracks": [
+   [
+    "Body to Body",
+    189
+   ],
+   [
+    "Hooligan",
+    182
+   ],
+   [
+    "Aliens",
+    167
+   ],
+   [
+    "FYA",
+    180
+   ],
+   [
+    "2.0",
+    169
+   ],
+   [
+    "No. 29",
+    98
+   ],
+   [
+    "SWIM",
+    159
+   ],
+   [
+    "Merry Go Round",
+    229
+   ],
+   [
+    "NORMAL",
+    181
+   ],
+   [
+    "Like Animals",
+    189
+   ]
+  ]
+ },
+ {
+  "key": "oliviar",
+  "mbid": "4c4eee61-da1e-4115-8eb9-07e5b671fefe",
+  "title": "you seem pretty sad for a girl so in love",
+  "artist": "Olivia Rodrigo",
+  "artist_mbid": "6925db17-f35e-42f3-a4eb-84ee6bf5d4b0",
+  "year": 2026,
+  "genre": "Pop",
+  "ntracks": 13,
+  "tracks": [
+   [
+    "drop dead",
+    225
+   ],
+   [
+    "stupid song",
+    210
+   ],
+   [
+    "honeybee",
+    223
+   ],
+   [
+    "maggots for brains",
+    240
+   ],
+   [
+    "u + me = <3",
+    248
+   ],
+   [
+    "my way",
+    181
+   ],
+   [
+    "purple",
+    240
+   ],
+   [
+    "the cure",
+    297
+   ],
+   [
+    "begged",
+    218
+   ],
+   [
+    "what’s wrong with me",
+    225
+   ]
+  ]
+ },
+ {
+  "key": "artloving",
+  "mbid": "35eae658-4243-4bf5-91d6-5a391bbb3699",
+  "title": "The Art of Loving",
+  "artist": "Olivia Dean",
+  "artist_mbid": "15e0d608-0869-429b-898d-3d8db3ecedd5",
+  "year": 2025,
+  "genre": "Soul",
+  "ntracks": 12,
+  "tracks": [
+   [
+    "The Art of Loving (intro)",
+    41
+   ],
+   [
+    "Nice to Each Other",
+    209
+   ],
+   [
+    "Lady Lady",
+    209
+   ],
+   [
+    "Close Up",
+    195
+   ],
+   [
+    "So Easy (To Fall in Love)",
+    169
+   ],
+   [
+    "Let Alone the One You Love",
+    186
+   ],
+   [
+    "Man I Need",
+    184
+   ],
+   [
+    "Something Inbetween",
+    152
+   ],
+   [
+    "Loud",
+    184
+   ],
+   [
+    "Baby Steps",
+    197
+   ]
+  ]
+ },
+ {
+  "key": "verano",
+  "mbid": "e992b449-141b-4aea-b07b-9b2a478a8570",
+  "title": "Un verano sin ti",
+  "artist": "Bad Bunny",
+  "artist_mbid": "89aa5ecb-59ad-46f5-b3eb-2d424e941f19",
+  "year": 2022,
+  "genre": "Reggaeton",
+  "ntracks": 23,
+  "tracks": [
+   [
+    "Moscow Mule",
+    245
+   ],
+   [
+    "Después de la playa",
+    230
+   ],
+   [
+    "Me porto bonito",
+    178
+   ],
+   [
+    "Tití me preguntó",
+    243
+   ],
+   [
+    "Un ratito",
+    176
+   ],
+   [
+    "Yo no soy celoso",
+    230
+   ],
+   [
+    "Tarot",
+    237
+   ],
+   [
+    "Neverita",
+    173
+   ],
+   [
+    "La corriente",
+    198
+   ],
+   [
+    "Efecto",
+    213
+   ]
+  ]
+ },
+ {
+  "key": "dinastia",
+  "mbid": "fc474abc-71f9-487b-a3b5-7162b1136a26",
+  "title": "DINASTÍA",
+  "artist": "Peso Pluma",
+  "artist_mbid": "75e4f8ef-34c3-44fd-8467-88a7d9599f77",
+  "year": 2025,
+  "genre": "Regional Mexicano",
+  "ntracks": 15,
+  "tracks": [
+   [
+    "intro",
+    179
+   ],
+   [
+    "dopamina",
+    185
+   ],
+   [
+    "ni pedo",
+    187
+   ],
+   [
+    "putielegante",
+    160
+   ],
+   [
+    "7-3",
+    189
+   ],
+   [
+    "billete",
+    159
+   ],
+   [
+    "daño",
+    197
+   ],
+   [
+    "trucha",
+    190
+   ],
+   [
+    "morras II",
+    133
+   ],
+   [
+    "mezcal",
+    176
+   ]
+  ]
+ },
+ {
+  "key": "showgirl",
+  "mbid": "9ae7e7e9-ac40-4874-bd43-d77a9bb9b617",
+  "title": "The Life of a Showgirl",
+  "artist": "Taylor Swift",
+  "artist_mbid": "20244d07-534f-4eff-b4d4-930878889970",
+  "year": 2025,
+  "genre": "Pop",
+  "ntracks": 12,
+  "tracks": [
+   [
+    "The Fate of Ophelia",
+    226
+   ],
+   [
+    "Elizabeth Taylor",
+    208
+   ],
+   [
+    "Opalite",
+    235
+   ],
+   [
+    "Father Figure",
+    213
+   ],
+   [
+    "Eldest Daughter",
+    246
+   ],
+   [
+    "Ruin the Friendship",
+    221
+   ],
+   [
+    "Actually Romantic",
+    164
+   ],
+   [
+    "Wi$h Li$t",
+    207
+   ],
+   [
+    "Wood",
+    151
+   ],
+   [
+    "CANCELLED!",
+    211
+   ]
+  ]
+ },
+ {
+  "key": "sombr",
+  "mbid": "38103ba1-04f5-4e4c-b2c4-b769c0ed2eee",
+  "title": "I Barely Know Her",
+  "artist": "sombr",
+  "artist_mbid": "502cf908-9921-48bc-bf0e-265c881c0156",
+  "year": 2025,
+  "genre": "Indie",
+  "ntracks": 10,
+  "tracks": [
+   [
+    "crushing",
+    207
+   ],
+   [
+    "12 to 12",
+    243
+   ],
+   [
+    "i wish i knew how to quit you",
+    232
+   ],
+   [
+    "back to friends",
+    199
+   ],
+   [
+    "canal street",
+    302
+   ],
+   [
+    "dime",
+    226
+   ],
+   [
+    "undressed",
+    182
+   ],
+   [
+    "come closer",
+    194
+   ],
+   [
+    "we never dated",
+    197
+   ],
+   [
+    "under the mat",
+    285
+   ]
+  ]
+ },
+ {
+  "key": "divide",
+  "mbid": "09d6c4af-2545-468e-8b44-4d5eb3e9aa85",
+  "title": "The Great Divide",
+  "artist": "Noah Kahan",
+  "artist_mbid": "a2a3f910-b188-43e7-81d0-f1ac2a2f3e12",
+  "year": 2026,
+  "genre": "Folk",
+  "ntracks": 19,
+  "tracks": [
+   [
+    "End of August",
+    317
+   ],
+   [
+    "Doors",
+    231
+   ],
+   [
+    "American Cars",
+    272
+   ],
+   [
+    "Downfall",
+    256
+   ],
+   [
+    "Paid Time Off",
+    227
+   ],
+   [
+    "The Great Divide",
+    318
+   ],
+   [
+    "Haircut",
+    290
+   ],
+   [
+    "Willing and Able",
+    297
+   ],
+   [
+    "Dashboard",
+    231
+   ],
+   [
+    "23",
+    281
+   ]
+  ]
+ },
+ {
+  "key": "portas",
+  "mbid": "148f0144-0d87-4d73-99a4-5b2874d734cc",
+  "title": "Portas",
+  "artist": "Marisa Monte",
+  "artist_mbid": "f81f19b9-c76e-43ac-8656-bb56071785fb",
+  "year": 2021,
+  "genre": "MPB",
+  "ntracks": 16,
+  "tracks": [
+   [
+    "Portas",
+    162
+   ],
+   [
+    "Calma",
+    186
+   ],
+   [
+    "Déjà Vu",
+    187
+   ],
+   [
+    "Quanto Tempo",
+    154
+   ],
+   [
+    "Medo do Perigo",
+    177
+   ],
+   [
+    "A Língua dos Animais",
+    229
+   ],
+   [
+    "Praia Vermelha",
+    185
+   ],
+   [
+    "Totalmente Seu",
+    132
+   ],
+   [
+    "Em Qualquer Tom",
+    142
+   ],
+   [
+    "Espaçonaves",
+    159
+   ]
+  ]
+ },
+ {
+  "key": "amarelo",
+  "mbid": "1ce12884-40b1-4691-b16e-bef85df4e2f0",
+  "title": "AmarElo",
+  "artist": "Emicida",
+  "artist_mbid": "7b874216-914f-4f77-b5c4-70f6ff8052ad",
+  "year": 2019,
+  "genre": "Rap",
+  "ntracks": 11,
+  "tracks": [
+   [
+    "Principia",
+    356
+   ],
+   [
+    "A Ordem Natural Das Coisas",
+    236
+   ],
+   [
+    "Pequenas Alegrias Da Vida Adulta",
+    292
+   ],
+   [
+    "Quem Tem Um Amigo (Tem Tudo)",
+    249
+   ],
+   [
+    "Paisagem",
+    190
+   ],
+   [
+    "Cananéia, Iguape E Ilha Comprida",
+    336
+   ],
+   [
+    "9nha",
+    178
+   ],
+   [
+    "Ismália",
+    358
+   ],
+   [
+    "Eminência Parda",
+    247
+   ],
+   [
+    "AmarElo",
+    323
+   ]
+  ]
+ },
+ {
+  "key": "caju",
+  "mbid": "5e729eed-4ef1-4445-a285-75c197c36127",
+  "title": "Caju",
+  "artist": "Liniker",
+  "artist_mbid": "6c8806e3-9f74-4dd1-9fcb-63352d1ba2a0",
+  "year": 2024,
+  "genre": "MPB",
+  "ntracks": 14,
+  "tracks": [
+   [
+    "Caju",
+    267
+   ],
+   [
+    "Tudo",
+    214
+   ],
+   [
+    "Veludo Marrom",
+    437
+   ],
+   [
+    "Ao Teu Lado",
+    431
+   ],
+   [
+    "Me Ajude a Salvar Os Domingos",
+    438
+   ],
+   [
+    "Negona Dos Olhos Terríveis",
+    311
+   ],
+   [
+    "Mayonga",
+    133
+   ],
+   [
+    "Papo de Edredom",
+    193
+   ],
+   [
+    "Popstar",
+    301
+   ],
+   [
+    "Febre",
+    299
+   ]
+  ]
+ },
+ {
+  "key": "escandalo",
+  "mbid": "70507480-3dd8-49aa-ae1b-81d9969426a7",
+  "title": "Escândalo íntimo",
+  "artist": "Luísa Sonza",
+  "artist_mbid": "ed667cac-2fdb-4401-973b-81c5b4a1717d",
+  "year": 2023,
+  "genre": "Pop",
+  "ntracks": 18,
+  "tracks": [
+   [
+    "Escândalo íntimo",
+    60
+   ],
+   [
+    "Carnificina",
+    140
+   ],
+   [
+    "A dona aranha",
+    124
+   ],
+   [
+    "Luísa manequim",
+    150
+   ],
+   [
+    "Interlúdio - Todas as histórias",
+    30
+   ],
+   [
+    "Romance em cena",
+    189
+   ],
+   [
+    "Campo de morango",
+    76
+   ],
+   [
+    "Surreal",
+    235
+   ],
+   [
+    "Iguaria",
+    222
+   ],
+   [
+    "Chico",
+    182
+   ]
+  ]
+ },
+ {
+  "key": "violeta",
+  "mbid": "47dc6c98-5264-4859-8ca8-ca57651b5fd4",
+  "title": "Violeta",
+  "artist": "Terno Rei",
+  "artist_mbid": "6733a849-0e99-4a82-85ec-dc99b21f5474",
+  "year": 2019,
+  "genre": "Indie Rock",
+  "ntracks": 11,
+  "tracks": [
+   [
+    "Yoko",
+    225
+   ],
+   [
+    "Dia Lindo",
+    110
+   ],
+   [
+    "Solidão de Volta",
+    162
+   ],
+   [
+    "93",
+    156
+   ],
+   [
+    "Medo",
+    194
+   ],
+   [
+    "Estava Ali",
+    163
+   ],
+   [
+    "Amor-Perfeito",
+    166
+   ],
+   [
+    "São Paulo",
+    171
+   ],
+   [
+    "Luzes de Natal",
+    164
+   ],
+   [
+    "Roda Gigante",
+    154
+   ]
+  ]
+ }
+]
