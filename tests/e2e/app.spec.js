@@ -512,60 +512,44 @@ test.describe('Spotify', () => {
     await expect(page.locator('#spotify-panel .empty-state')).toBeVisible();
   });
 
-  test('home mostra a fileira discreta do Spotify só com capas', async ({ page }) => {
-    const cover = 'https://coverartarchive.org/release-group/x/front-250';
-    await mockApi(page, {
-      '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
-      '/api/spotify/suggestions': {
-        toRate: [{ ...album, cover }, { title: 'Fora do Catálogo', artist: 'Outra Banda', cover, searchQuery: 'Fora do Catálogo Outra Banda' }, { title: 'Sem Capa', artist: 'X', cover: '/images/cover-placeholder.svg', searchQuery: 'Sem Capa X' }],
-        fromTopArtists: [{ ...album, id: 'album-2', title: 'Outro Disco', cover }],
-      },
-    });
-    await page.goto('/index.html');
-    await expect(page.getByRole('heading', { name: 'Do seu Spotify' })).toBeVisible();
-    await expect(page.getByText('ouvidos e ainda sem nota')).toBeVisible();
-    const tiles = page.locator('#spotify-row a');
-    await expect(tiles).toHaveCount(3);
-    await expect(tiles.first()).toHaveAttribute('href', 'album.html?id=album-1');
-    await expect(tiles.nth(1)).toHaveAttribute('href', 'search.html?q=Fora%20do%20Cat%C3%A1logo%20Outra%20Banda');
-    await expect(tiles.nth(2).locator('span')).toHaveText('Outro Disco');
-  });
-
-  test('home mostra álbuns ouvidos há pouco sem repetir nas sugestões e sem chamadas redundantes', async ({ page }) => {
+  test('home mostra "Avalie suas últimas escutas" com os álbuns ouvidos, sem repetir e sem capa vazia', async ({ page }) => {
     const cover = 'https://coverartarchive.org/release-group/x/front-250';
     const ouvido = (albumId, albumTitle) => ({ artist: 'Banda', albumTitle, cover, playedAt: '2026-12-10T10:00:00Z', albumId, searchQuery: `${albumTitle} Banda` });
     const paths = [];
     page.on('request', r => { const { pathname } = new URL(r.url()); if (pathname.startsWith('/api/')) paths.push(pathname); });
     await mockApi(page, {
       '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
-      '/api/spotify/recent': { items: [ouvido('album-1', 'Disco A'), ouvido(null, 'Disco B'), { ...ouvido('album-9', 'Sem Capa'), cover: null }] },
-      '/api/spotify/suggestions': { toRate: [{ ...album, id: 'album-1', title: 'Disco A', cover }, { ...album, id: 'album-2', title: 'Disco C', cover }], fromTopArtists: [] },
+      '/api/spotify/recent': { items: [ouvido('album-1', 'Disco A'), ouvido('album-1', 'Disco A'), ouvido(null, 'Disco B'), { ...ouvido('album-9', 'Sem Capa'), cover: null }] },
     });
     await page.goto('/index.html');
-    await expect(page.getByText('Ouvidos agora há pouco')).toBeVisible();
-    const recentes = page.locator('#spotify-recent-row a');
-    await expect(recentes).toHaveCount(2);
-    await expect(recentes.first()).toHaveAttribute('href', 'album.html?id=album-1');
-    await expect(recentes.nth(1)).toHaveAttribute('href', 'search.html?q=Disco%20B%20Banda');
-    await expect(page.locator('#spotify-row a')).toHaveCount(1);
-    await expect(page.locator('#spotify-row a span')).toHaveText('Disco C');
-    // uma só chamada /api/home, e o Spotify (status, sino, feed avulsos) sem requisições próprias
+    await expect(page.getByRole('heading', { name: 'Avalie suas últimas escutas' })).toBeVisible();
+    const tiles = page.locator('#spotify-row a');
+    await expect(tiles).toHaveCount(2);
+    await expect(tiles.first()).toHaveAttribute('href', 'album.html?id=album-1');
+    await expect(tiles.nth(1)).toHaveAttribute('href', 'search.html?q=Disco%20B%20Banda');
+    // uma só chamada /api/home, e o Spotify sem status nem sugestões avulsos
     expect(paths.filter(p => p === '/api/home')).toHaveLength(1);
     expect(paths.filter(p => p === '/api/auth/me')).toHaveLength(1);
-    for (const gone of ['/api/spotify/status', '/api/notifications', '/api/feed', '/api/recommendations', '/api/users/suggestions']) expect(paths).not.toContain(gone);
-    // Spotify sai junto com o /api/home, sem esperar por ele
+    for (const gone of ['/api/spotify/status', '/api/spotify/suggestions', '/api/notifications', '/api/feed', '/api/recommendations', '/api/users/suggestions']) expect(paths).not.toContain(gone);
     expect(paths).toContain('/api/spotify/recent');
-    expect(paths).toContain('/api/spotify/suggestions');
   });
 
-  test('home esconde a seção quando não há itens com capa', async ({ page }) => {
+  test('home convida a conectar o Spotify numa linha quando disponível e não conectado', async ({ page }) => {
+    await mockApi(page, { '/api/spotify/status': { available: true, connected: false, displayName: null } });
+    await page.goto('/index.html');
+    await expect(page.getByRole('heading', { name: 'Avalie suas últimas escutas' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Conecte o Spotify' })).toHaveAttribute('href', '/api/spotify/connect');
+    await expect(page.locator('#spotify-row a')).toHaveCount(0);
+  });
+
+  test('home esconde a seção quando não há álbuns com capa', async ({ page }) => {
     await mockApi(page, {
       '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
-      '/api/spotify/suggestions': { toRate: [{ title: 'Sem Capa', artist: 'X', cover: '/images/cover-placeholder.svg', searchQuery: 'x' }], fromTopArtists: [] },
+      '/api/spotify/recent': { items: [{ artist: 'X', albumTitle: 'Sem Capa', cover: null, albumId: null, searchQuery: 'x' }] },
     });
-    const sugestoes = page.waitForResponse(r => r.url().includes('/api/spotify/suggestions'));
+    const recentes = page.waitForResponse(r => r.url().includes('/api/spotify/recent'));
     await page.goto('/index.html');
-    await sugestoes;
+    await recentes;
     await expect(page.locator('#spotify-section')).toBeHidden();
   });
 });

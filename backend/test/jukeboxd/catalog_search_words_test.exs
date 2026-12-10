@@ -21,6 +21,28 @@ defmodule Jukeboxd.CatalogSearchWordsTest do
     assert titles("Menos Mais molho") == [album.title]
   end
 
+  # Álbum sem ano (show importado do MusicBrainz) aparecia no topo de "Mais recentes".
+  test "ordenar por ano ou nota deixa os sem ano e sem nota no fim" do
+    artist = Repo.insert!(%Artist{name: "Banda Anos"})
+    Repo.insert!(%Album{title: "Sem Ano", artist_id: artist.id})
+
+    Repo.insert!(%Album{
+      title: "Recente",
+      artist_id: artist.id,
+      release_year: 2025,
+      rating_avg: 8.0
+    })
+
+    Repo.insert!(%Album{title: "Antigo", artist_id: artist.id, release_year: 1985})
+
+    by = fn sort ->
+      Catalog.list_albums(%{"q" => "Banda Anos", "sort" => sort}) |> Enum.map(& &1.title)
+    end
+
+    assert by.("year") == ["Recente", "Antigo", "Sem Ano"]
+    assert hd(by.("rating")) == "Recente"
+  end
+
   test "uma palavra segue como antes" do
     assert Enum.sort(titles("molho")) == ["MOLHO", "Molho Verde"]
     assert titles("verde") == ["Molho Verde"]
