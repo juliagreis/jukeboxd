@@ -310,7 +310,7 @@ defmodule Jukeboxd.Catalog do
        for({:ok, %{"release-groups" => groups}} <- results, group <- groups, do: group)
        |> Enum.uniq_by(& &1["id"])
        |> Enum.filter(&relevant_hit?(&1, query))
-       |> Enum.map(&Sync.upsert_search_hit/1)
+       |> Sync.upsert_search_hits()
        |> Enum.flat_map(fn
          {:ok, album} -> [album]
          _ -> []

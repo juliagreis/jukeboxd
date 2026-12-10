@@ -8,20 +8,23 @@ defmodule Jukeboxd.Catalog.Sync do
   @doc "Lookup completo (traz gêneros e faixas) e marca `synced_at`."
   def sync_release_group(mbid) do
     with {:ok, group} <- Jukeboxd.MusicBrainz.client().release_group(mbid),
-         {:ok, album} <- persist(group, now()) do
+         {:ok, album} <- persist(group, now(), cover_url(group["id"])) do
       album = maybe_sync_tracks(album, group["releases"])
       {:ok, Repo.preload(album, :artist, force: true)}
     end
   end
 
-  @doc "Grava um resultado de busca (já traz título, artista e ano), sem nova chamada à API."
-  def upsert_search_hit(group) do
-    with {:ok, album} <- persist(group, nil) do
-      {:ok, Repo.preload(album, :artist)}
-    end
+  @doc "Grava resultados de busca (já trazem título, artista e ano), sem nova chamada ao MusicBrainz."
+  def upsert_search_hits(groups) do
+    groups
+    |> Task.async_stream(&cover_url(&1["id"]), max_concurrency: 8, timeout: 5_000, ordered: true)
+    |> Enum.zip(groups)
+    |> Enum.map(fn {{:ok, cover}, group} ->
+      with {:ok, album} <- persist(group, nil, cover), do: {:ok, Repo.preload(album, :artist)}
+    end)
   end
 
-  defp persist(group, synced_at) do
+  defp persist(group, synced_at, cover_url) do
     artist_data = List.first(group["artist-credit"] || []) || %{}
 
     artist_name =
@@ -44,7 +47,7 @@ defmodule Jukeboxd.Catalog.Sync do
         artist_id: artist.id,
         release_year: year,
         primary_type: group["primary-type"],
-        cover_url: cover_url(group["id"])
+        cover_url: cover_url
       ]
 
       # não apaga gênero nem synced_at já gravados quando a origem não os traz
@@ -198,7 +201,14 @@ defmodule Jukeboxd.Catalog.Sync do
   defp pick_genre(_), do: nil
 
   defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
-  defp cover_url(mbid), do: "https://coverartarchive.org/release-group/#{mbid}/front-500"
+
+  # Só grava a capa se o Cover Art Archive a tem (404 -> nil); se ele estiver fora, mantém a URL.
+  defp cover_url(mbid) do
+    case Jukeboxd.MusicBrainz.client().cover_exists?(mbid) do
+      {:ok, false} -> nil
+      _ -> "https://coverartarchive.org/release-group/#{mbid}/front-500"
+    end
+  end
 
   defp parse_year(year) do
     case Integer.parse(year) do

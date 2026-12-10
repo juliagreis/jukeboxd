@@ -130,6 +130,8 @@ defmodule Jukeboxd.Social.Notification do
     belongs_to(:recipient, Jukeboxd.Accounts.User)
     belongs_to(:actor, Jukeboxd.Accounts.User)
     belongs_to(:review, Jukeboxd.Reviews.Review)
+    belongs_to(:list, Jukeboxd.Lists.List)
+    belongs_to(:album, Jukeboxd.Catalog.Album)
     timestamps(updated_at: false)
   end
 end

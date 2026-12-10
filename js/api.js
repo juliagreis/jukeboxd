@@ -109,6 +109,7 @@
     lists: (params) => request('/lists', { query: params }),
     list: (id) => request('/lists/' + id),
     userLists: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/lists'),
+    userFollowedLists: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/followed-lists'),
     followUser: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/follow', { method: 'PUT', body: {} }),
     unfollowUser: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/follow', { method: 'DELETE' }),
     likeReview: (id) => request('/reviews/' + id + '/like', { method: 'PUT', body: {} }),
@@ -131,6 +132,9 @@
     unfollowList: (id) => request('/lists/' + id + '/follow', { method: 'DELETE' }),
     stats: (year) => request('/me/stats', { query: { year } }),
     statsYears: () => request('/me/stats/years'),
+    spotifyStatus: () => request('/spotify/status'),
+    spotifySuggestions: () => request('/spotify/suggestions'),
+    disconnectSpotify: () => request('/spotify', { method: 'DELETE' }),
 
     // catálogo
     albums: (params) => request('/albums', { query: params }),          // {q, genre, sort, page, limit}

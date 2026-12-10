@@ -18,8 +18,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   async function load() {
     const id = ++requestId;
-    if (filter === 'mine' && !me) {
-      grid.innerHTML = loginGateHTML('lists.html', 'Entre para ver e montar as suas listas.');
+    if ((filter === 'mine' || filter === 'following') && !me) {
+      grid.innerHTML = loginGateHTML('lists.html', filter === 'mine' ? 'Entre para ver e montar as suas listas.' : 'Entre para ver as listas que você segue.');
       return;
     }
     grid.setAttribute('aria-busy', 'true');
@@ -29,8 +29,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (id !== requestId) return;
       const lists = filter === 'mine' ? data.filter(l => l.userId === me?.id) : data;
       grid.innerHTML = lists.length
-        ? lists.map(l => `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers">${listCoverHTML(l)}</div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${plural(l.itemsCount, 'álbum', 'álbuns')}</span><span>${icon('heart')} ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`).join('')
-        : `<p>${filter === 'mine' ? 'Você ainda não tem listas. Use “Nova lista” para criar a primeira.' : 'Nenhuma lista pública encontrada.'}</p>`;
+        ? lists.map(listCardHTML).join('')
+        : `<p>${{ mine: 'Você ainda não tem listas. Use “Nova lista” para criar a primeira.', following: 'Você ainda não segue nenhuma lista.' }[filter] || 'Nenhuma lista pública encontrada.'}</p>`;
     } catch (error) { if (id === requestId) setError(error); }
     finally { if (id === requestId) grid.removeAttribute('aria-busy'); }
   }
@@ -39,17 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   newBtn?.addEventListener('click', async () => {
     if (!me) { location.href = 'login.html?next=lists.html'; return; }
-    const created = await openDialog({
-      title: 'Nova lista',
-      submitLabel: 'Criar lista',
-      fields: [
-        { name: 'title', label: 'Nome da lista', required: true, min: 2, max: 160, requiredMessage: 'Dê um nome à lista.' },
-        { name: 'description', label: 'Descrição (opcional)', type: 'textarea', max: 1000, rows: 3 },
-        { name: 'isPublic', label: 'Lista pública (visível para todas as pessoas)', type: 'checkbox', value: true },
-      ],
-      onSubmit: values => Api.createList({ title: values.title, description: values.description, isPublic: values.isPublic !== false }),
-    });
-    if (created) location.href = `list-detail.html?id=${encodeURIComponent(created.data.id)}`;
+    await openNewListDialog();
   });
   load();
 });

@@ -24,6 +24,18 @@ defmodule JukeboxdWeb.ListController do
     end
   end
 
+  @doc "GET /api/users/:handle/followed-lists: listas que a pessoa segue (só as visíveis para quem pede)"
+  def followed_by_user(conn, %{"handle" => handle}) do
+    case Accounts.get_user_by_handle(handle) do
+      %{} = user ->
+        lists = Lists.followed_by(user.id, conn.assigns.current_user)
+        json(conn, %{data: Enum.map(lists, &serialize/1)})
+
+      nil ->
+        {:error, :not_found}
+    end
+  end
+
   @doc "GET /api/lists/:id: detalhe com os itens ordenados"
   def show(conn, %{"id" => id}) do
     with {:ok, list} <- Lists.fetch(id, conn.assigns.current_user) do

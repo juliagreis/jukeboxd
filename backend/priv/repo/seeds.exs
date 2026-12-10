@@ -1,4 +1,5 @@
-# Dados de demonstração: os mesmos artistas/álbuns do front-end (js/data.js).
+# Dados de demonstração: álbuns reais (ids do MusicBrainz, capas do Cover Art Archive) lidos de
+# priv/repo/catalog_seed.json, que foi montado com a API do MusicBrainz e só traz capas que existem.
 #
 #   mix run priv/repo/seeds.exs      (ou `mix ecto.setup`, que já roda as seeds)
 #   mix ecto.reset                   (apaga tudo e recria)
@@ -51,89 +52,65 @@ users =
 if Repo.aggregate(Artist, :count) > 0 do
   IO.puts("Seeds já aplicadas, nada a fazer. Use `mix ecto.reset` para recriar o banco.")
 else
-  ## Artistas ---------------------------------------------------------------
+  ## Artistas e álbuns -----------------------------------------------------
+  catalog =
+    __DIR__
+    |> Path.join("catalog_seed.json")
+    |> File.read!()
+    |> Jason.decode!()
+
+  title_fix = %{
+    "Un verano sin ti" => "Un Verano Sin Ti",
+    "Escândalo íntimo" => "Escândalo Íntimo"
+  }
+
+  strip_live = &String.replace(&1, ~r/\s*(\(Ao Vivo\)|- Ao Vivo)/, "")
+
   artists =
-    [
-      nebula: "Nebula Coast",
-      rio: "Rio Marrom",
-      vitrola: "Vitrola Elétrica",
-      sombra: "Sombra Neon",
-      mares: "Marés Baixas",
-      cobre: "Cobre & Cia"
-    ]
-    |> Map.new(fn {key, name} ->
-      {key,
-       Repo.insert!(%Artist{
-         name: name,
-         image_url: "https://picsum.photos/seed/artist-#{key}/300/300"
-       })}
+    catalog
+    |> Enum.uniq_by(& &1["artist_mbid"])
+    |> Map.new(fn row ->
+      {row["artist_mbid"], Repo.insert!(%Artist{mbid: row["artist_mbid"], name: row["artist"]})}
     end)
 
-  ## Álbuns -----------------------------------------------------------------
-  album_rows = [
-    {:fita, "Fita Cassete", :nebula, 2024, "Indie Rock"},
-    {:sinais, "Sinais de Rádio", :rio, 2023, "MPB Experimental"},
-    {:vidro, "Disco de Vidro", :vitrola, 2022, "Synth-pop"},
-    {:neon, "Luz de Néon", :sombra, 2024, "Dream Pop"},
-    {:mare, "Maré Vazia", :mares, 2021, "Folk"},
-    {:latao, "Latão", :cobre, 2023, "Jazz Fusion"},
-    {:poeira, "Poeira Estelar", :nebula, 2021, "Indie Rock"},
-    {:agua, "Água Parada", :mares, 2023, "Folk"},
-    {:circuito, "Circuito Aberto", :sombra, 2022, "Synth-pop"},
-    {:terra, "Terra Firme", :rio, 2024, "MPB Experimental"},
-    {:metro, "Metrônomo", :vitrola, 2020, "Synth-pop"},
-    {:bronze, "Bronze Fosco", :cobre, 2021, "Jazz Fusion"}
-  ]
-
   albums =
-    Map.new(album_rows, fn {key, title, artist_key, year, genre} ->
-      {key,
+    Map.new(catalog, fn row ->
+      tracks_count = length(row["tracks"])
+
+      {String.to_atom(row["key"]),
        Repo.insert!(%Album{
-         title: title,
-         artist_id: artists[artist_key].id,
-         release_year: year,
-         genre: genre,
-         cover_url: "https://picsum.photos/seed/album-#{key}/500/500"
+         mbid: row["mbid"],
+         title: Map.get(title_fix, row["title"], row["title"]),
+         artist_id: artists[row["artist_mbid"]].id,
+         release_year: row["year"],
+         primary_type: "Album",
+         genre: row["genre"],
+         tracks_count: tracks_count,
+         cover_url: "https://coverartarchive.org/release-group/#{row["mbid"]}/front-500"
        })}
     end)
 
   genres =
-    album_rows
-    |> Enum.map(&elem(&1, 4))
+    catalog
+    |> Enum.map(& &1["genre"])
     |> Enum.uniq()
     |> Map.new(fn name -> {name, Repo.insert!(%Genre{name: name})} end)
 
-  for {_key, _title, _artist, _year, genre} = row <- album_rows do
-    album = albums[elem(row, 0)]
-    Repo.insert!(%AlbumGenre{album_id: album.id, genre_id: genres[genre].id})
+  for row <- catalog do
+    Repo.insert!(%AlbumGenre{
+      album_id: albums[String.to_atom(row["key"])].id,
+      genre_id: genres[row["genre"]].id
+    })
   end
 
   ## Faixas -----------------------------------------------------------------
-  fita_tracks = [
-    {"Abertura", 192},
-    {"Fita Cassete", 241},
-    {"Rebobinar", 168},
-    {"Lado B", 235},
-    {"Estática", 200},
-    {"Encerramento", 284}
-  ]
-
-  for {key, album} <- albums do
-    tracks =
-      if key == :fita,
-        do: fita_tracks,
-        else: for(n <- 1..8, do: {"Faixa #{n}", 150 + n * 17})
-
-    tracks
-    |> Enum.with_index(1)
-    |> Enum.each(fn {{title, seconds}, position} ->
-      Repo.insert!(%Track{
-        album_id: album.id,
-        position: position,
-        title: title,
-        length_seconds: seconds
-      })
-    end)
+  for row <- catalog, {[title, seconds], position} <- Enum.with_index(row["tracks"], 1) do
+    Repo.insert!(%Track{
+      album_id: albums[String.to_atom(row["key"])].id,
+      position: position,
+      title: strip_live.(title),
+      length_seconds: seconds
+    })
   end
 
   ## Usuários ---------------------------------------------------------------
@@ -145,13 +122,32 @@ else
 
   ## Notas ------------------------------------------------------------------
   ratings = [
-    {:theo, :fita, 5}, {:bia, :fita, 4}, {:cae, :fita, 4.5}, {:marina, :fita, 4.5},
-    {:sol, :vidro, 5}, {:marina, :vidro, 5}, {:theo, :vidro, 4.5}, {:bia, :vidro, 4.5},
-    {:marina, :latao, 4}, {:theo, :latao, 4.5}, {:cae, :latao, 4},
-    {:marina, :terra, 4.5}, {:sol, :terra, 4}, {:bia, :terra, 4.5},
-    {:marina, :circuito, 3.5}, {:cae, :circuito, 4},
-    {:marina, :neon, 4}, {:sol, :neon, 3.5},
-    {:bia, :mare, 3.5}, {:cae, :mare, 4}
+    {:theo, :showgirl, 3.5},
+    {:bia, :showgirl, 4},
+    {:cae, :showgirl, 3},
+    {:marina, :showgirl, 3.5},
+    {:sol, :debi, 5},
+    {:marina, :debi, 4.5},
+    {:theo, :debi, 4.5},
+    {:bia, :debi, 4},
+    {:marina, :portas, 5},
+    {:theo, :portas, 4.5},
+    {:cae, :portas, 4.5},
+    {:marina, :caju, 4.5},
+    {:sol, :caju, 4},
+    {:bia, :caju, 5},
+    {:marina, :divide, 4},
+    {:cae, :divide, 4.5},
+    {:marina, :oliviar, 4},
+    {:sol, :oliviar, 3.5},
+    {:bia, :molho, 3.5},
+    {:cae, :molho, 4},
+    {:theo, :manifesto, 4},
+    {:sol, :verano, 4.5},
+    {:bia, :arirang, 4},
+    {:marina, :amarelo, 5},
+    {:cae, :violeta, 4},
+    {:theo, :sombr, 4}
   ]
 
   for {user_key, album_key, value} <- ratings do
@@ -160,14 +156,22 @@ else
 
   ## Resenhas ---------------------------------------------------------------
   reviews = [
-    {:theo, :fita,
-     "Um dos discos mais coesos do ano. A faixa-título sozinha já vale o disco inteiro. A produção lembra fitas gravadas em casa, no melhor sentido possível."},
-    {:bia, :fita,
-     "Muito bom do início ao fim, ainda que a segunda metade perca um pouco de fôlego perto da terceira faixa."},
-    {:cae, :fita,
-     "Nebula Coast continua evoluindo sem perder a identidade. As camadas vocais em “Estática” são hipnotizantes."},
-    {:sol, :vidro,
-     "Referência absoluta de synth-pop nos últimos anos. Escuto inteiro sem pular nenhuma faixa."}
+    {:sol, :debi,
+     "Começa com a plena de NUEVAYoL e não larga mais. Dá pra sentir que o Bad Bunny estava com saudade de casa, e isso vira o disco mais caloroso dele."},
+    {:theo, :portas,
+     "Disco de quem não tem pressa. A Marisa deixa o violão e a voz respirarem, e Calma funciona como um abraço de três minutos."},
+    {:bia, :caju,
+     "O Liniker canta como se estivesse no seu ouvido. A faixa-título é bonita demais, e Tudo me pegou de surpresa no ônibus."},
+    {:cae, :divide,
+     "Noah Kahan escreve sobre cidade pequena melhor que quase todo mundo. End of August abre devagar e vai apertando o peito."},
+    {:bia, :showgirl,
+     "Gostei mais do que esperava. The Fate of Ophelia gruda, mas lá pela metade o disco repete a fórmula e eu fiquei esperando um refrão maior."},
+    {:marina, :amarelo,
+     "Principia já diz o que vem pela frente: sampler, teatro e muita ideia. Um disco que ensina e ainda faz dançar."},
+    {:cae, :molho,
+     "Pagode bom pra ouvir de carro cheio. Saudade Inconveniente é sofrência na dose certa, sem exagero."},
+    {:marina, :oliviar,
+     "A Olivia segue sendo a melhor em transformar desastre amoroso em refrão. drop dead abre bem e stupid song é a que eu mais repeti."}
   ]
 
   for {user_key, album_key, body} <- reviews do
@@ -175,13 +179,20 @@ else
   end
 
   ## Favoritos e diário da Marina ---------------------------------------------
-  for key <- [:vidro, :fita, :latao, :terra] do
+  for key <- [:portas, :caju, :amarelo, :verano] do
     {:ok, _} = Library.add_favorite(users.marina, albums[key].id)
   end
 
   today = Date.utc_today()
 
-  for {days_ago, key} <- [{2, :terra}, {5, :vidro}, {9, :latao}, {14, :fita}, {21, :circuito}, {27, :neon}] do
+  for {days_ago, key} <- [
+        {2, :divide},
+        {5, :caju},
+        {9, :debi},
+        {14, :equilibrivm},
+        {21, :oliviar},
+        {27, :showgirl}
+      ] do
     {:ok, _} =
       Library.log_entry(users.marina, albums[key].id, %{
         "listened_on" => Date.to_iso8601(Date.add(today, -days_ago))
@@ -194,24 +205,58 @@ else
   end
 
   list_rows = [
-    {:chuva, :cae, "Discos para ouvir chovendo", "Uma seleção para dias cinzentos, café coado e janela embaçada.", [:mare, :agua, :sinais, :metro], 132, "/images/lists/cha-chuva.jpg"},
-    {:estreias, :marina, "Melhores estreias de 2024", "Álbuns de estreia que mais me surpreenderam este ano.", [:fita, :neon, :circuito, :terra, :poeira], 268, "/images/lists/palco.jpg"},
-    {:synth, :bia, "Synth-pop essencial", "Do synth clássico ao contemporâneo, para quem está chegando no gênero.", [:vidro, :circuito, :metro, :neon], 401, "/images/lists/luzes.jpg"},
-    {:estrada, :sol, "Trilha para estrada", "Discos que combinam com janela aberta e pouca pressa.", [:terra, :sinais, :mare], 87, "/images/lists/estrada.jpg"},
-    {:cordas, :theo, "Cordas e madeira", "Violões, baixos e bateria sem pressa.", [:latao, :bronze, :agua], 54, "/images/lists/cordas.jpg"},
-    {:silencio, :marina, "Para ouvir em silêncio", "Álbuns que pedem atenção total, sem celular por perto.", [:poeira, :mare, :neon], 19, nil}
+    {:chuva, :cae, "Pra dias de chuva", "Folk, MPB e soul para janela embaçada e café coado.",
+     [:divide, :portas, :caju, :artloving], 132, "/images/lists/cha-chuva.jpg"},
+    {:estreias, :marina, "O pop que mandou em 2026",
+     "Os discos de pop que mais tocaram aqui em casa este ano.",
+     [:oliviar, :showgirl, :sombr, :arirang, :artloving], 268, "/images/lists/palco.jpg"},
+    {:synth, :bia, "Pra dançar na cozinha",
+     "Reggaeton, corrido tumbado e pop brasileiro para ninguém ficar parado.",
+     [:debi, :verano, :dinastia, :equilibrivm], 401, "/images/lists/luzes.jpg"},
+    {:estrada, :sol, "Pra ouvir no churrasco", "Sertanejo e pagode ao vivo, sem tempo ruim.",
+     [:manifesto, :molho, :vocesdeus], 87, "/images/lists/estrada.jpg"},
+    {:cordas, :theo, "Brasil além do sertanejo",
+     "MPB, rap, pop e rock nacional que não podem faltar na estante.",
+     [:portas, :amarelo, :caju, :violeta, :escandalo], 54, "/images/lists/cordas.jpg"},
+    {:silencio, :marina, "Para ouvir em silêncio",
+     "Álbuns que pedem atenção total, sem celular por perto.", [:divide, :portas, :violeta], 19,
+     nil}
   ]
 
   lists =
     Map.new(list_rows, fn {key, user_key, title, description, album_keys, likes, cover} ->
-      list = Repo.insert!(%List{user_id: users[user_key].id, title: title, description: description, cover_url: cover, likes_count: likes, items_count: length(album_keys)})
-      album_keys |> Enum.with_index(1) |> Enum.each(fn {album_key, position} -> Repo.insert!(%ListItem{list_id: list.id, album_id: albums[album_key].id, position: position}) end)
+      list =
+        Repo.insert!(%List{
+          user_id: users[user_key].id,
+          title: title,
+          description: description,
+          cover_url: cover,
+          likes_count: likes,
+          items_count: length(album_keys)
+        })
+
+      album_keys
+      |> Enum.with_index(1)
+      |> Enum.each(fn {album_key, position} ->
+        Repo.insert!(%ListItem{
+          list_id: list.id,
+          album_id: albums[album_key].id,
+          position: position
+        })
+      end)
+
       {key, list}
     end)
 
+  for key <- [:synth, :chuva] do
+    Repo.insert!(%Jukeboxd.Lists.ListFollow{list_id: lists[key].id, user_id: users.marina.id})
+  end
+
   # notas e resenhas já geram atividades reais (com metadata); faltam favorito e lista
-  {:ok, _} = Library.add_favorite(users.sol, albums.latao.id)
-  {:ok, _} = Social.record(users.cae, :created_list, :list, lists.chuva.id, %{title: lists.chuva.title})
+  {:ok, _} = Library.add_favorite(users.sol, albums.portas.id)
+
+  {:ok, _} =
+    Social.record(users.cae, :created_list, :list, lists.chuva.id, %{title: lists.chuva.title})
 
   ## Datas espalhadas pelos últimos ~10 dias, determinísticas (por ordem de criação) ----
   for {table, cols} <- [

@@ -87,8 +87,27 @@ function renderHero(activities, albums) {
     : `<span class="hero__caption-label">Mais ouvido esta semana</span><a href="${href}"><strong>${escapeHTML(meta.title)}</strong>${top?.artist ? ` de ${escapeHTML(top.artist)}` : ''}</a>`;
 }
 
+/* "Do seu Spotify": só aparece se a pessoa conectou; qualquer falha esconde a seção */
+async function renderSpotify() {
+  try {
+    const status = await Api.spotifyStatus();
+    if (!status.available || !status.connected) return;
+    const { toRate, fromTopArtists } = await Api.spotifySuggestions();
+    // fora do catálogo: manda para a busca, que importa do MusicBrainz
+    const tile = a => albumTileHTML(a.id ? a : { ...a, href: `search.html?q=${encodeURIComponent(a.searchQuery)}` });
+    const fill = (id, albums) => {
+      document.getElementById(`${id}-grid`).innerHTML = albums.map(tile).join('');
+      document.getElementById(id).hidden = !albums.length;
+    };
+    fill('spotify-to-rate', toRate || []);
+    fill('spotify-top', fromTopArtists || []);
+    document.getElementById('spotify-section').hidden = !(toRate?.length || fromTopArtists?.length);
+  } catch { /* sem Spotify a home segue normal */ }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   await (window.JukeboxdSessionReady || Promise.resolve(null));
+  if (Session.user) renderSpotify();
   const feedEl = document.getElementById('feed-list');
   const popularEl = document.getElementById('popular-list');
   const followEl = document.getElementById('follow-list');

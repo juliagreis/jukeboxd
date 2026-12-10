@@ -77,6 +77,17 @@ mix test
 
 A CI (`.github/workflows/ci.yml`) roda as verificações e testes do back-end e as duas suítes Playwright a cada push e pull request.
 
+## Conectar o Spotify
+
+Opcional. Com o Spotify conectado, o perfil ganha o botão "Conectar Spotify" e a página inicial mostra a seção "Do seu Spotify" (discos que você ouviu e ainda não avaliou, e discos dos artistas que você mais ouve).
+
+- Defina `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` no ambiente do servidor (no Render, em Environment). Sem elas o app funciona normal e o botão não aparece. Nunca coloque os valores no código.
+- No painel do Spotify (developer.spotify.com), as Redirect URIs cadastradas precisam ser exatamente `https://jukeboxd-zumb.onrender.com/api/spotify/callback` e `http://127.0.0.1:4000/api/spotify/callback`.
+- O app está em Development Mode: só até 5 contas conseguem conectar, e cada uma precisa ser cadastrada em User Management no painel.
+- Localmente, abra o site por `http://127.0.0.1:4000` (não por `localhost`), senão o Spotify recusa a volta.
+
+Os tokens ficam criptografados no banco e nunca chegam ao navegador.
+
 ## Deploy no Render
 
 O repositório inclui `backend/Dockerfile` e `render.yaml` configurados para deploy automático no Render:

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jukeboxd</title>
+<link rel="icon" href="images/favicon.svg" type="image/svg+xml"><title>Jukeboxd</title>
 <meta name="description" content="Jukeboxd é a plataforma social para registrar, avaliar e descobrir músicas e álbuns.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
@@ -45,6 +45,21 @@
     <section class="last-disc" id="last-disc" aria-labelledby="last-disc-heading" data-auth-user hidden>
       <h1 id="last-disc-heading">Seu último disco</h1>
       <div id="last-disc-body"></div>
+    </section>
+
+    <section id="spotify-section" aria-labelledby="spotify-heading" style="margin-top:40px" hidden>
+      <div class="section-head">
+        <h2 id="spotify-heading">Do seu Spotify</h2>
+        <a href="profile.html">gerenciar</a>
+      </div>
+      <div id="spotify-to-rate" hidden>
+        <h3>Você ouviu, que tal avaliar?</h3>
+        <div class="grid-albums" id="spotify-to-rate-grid"></div>
+      </div>
+      <div id="spotify-top" style="margin-top:32px" hidden>
+        <h3>Dos artistas que você mais ouve</h3>
+        <div class="grid-albums" id="spotify-top-grid"></div>
+      </div>
     </section>
 
     <section class="hero" data-auth-visitor>

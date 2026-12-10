@@ -247,6 +247,12 @@
 }
 .profile-head h1{ font-size: 1.9rem; }
 .profile-head__handle{ color: var(--text-muted); font-size: .9rem; margin-top: 2px; }
+.spotify-box{
+  display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between;
+  padding: 16px 0; border-bottom: 1px solid var(--border-soft);
+}
+.spotify-box p{ color: var(--text-muted); font-size: .93rem; }
+.spotify-box strong{ color: var(--text); }
 .profile-head__bio{ margin-top: 12px; color: var(--text); font-size: .93rem; max-width: 54ch; }
 .profile-head__stats{ display: flex; gap: 26px; margin-top: 16px; }
 .profile-head__stats div, .profile-head__stats li{ font-size: .8rem; color: var(--text-muted); }
@@ -502,3 +508,20 @@ body.has-dialog{ overflow: hidden; }
 .feed-item__stars{ display: inline-block; }
 .pill[href]{ text-decoration: none; }
 .pill[href]:hover{ border-color: var(--amber); }
+
+/* abas do perfil: rolam no celular sem mostrar barra */
+.tabs{ scrollbar-width: none; }
+.tabs::-webkit-scrollbar{ display: none; }
+/* resenhas do perfil em grade de cartões, com a capa ao lado */
+#reviews-panel{ display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; align-items: start; }
+#reviews-panel > p, #reviews-panel > button{ grid-column: 1 / -1; }
+.review--card{ display: grid; grid-template-columns: 72px 1fr; gap: 14px; padding: 16px; border: 1px solid var(--border-soft); border-radius: var(--radius-m); background: var(--surface); }
+.review--card:not(:has(.review__cover)){ grid-template-columns: 1fr; }
+.review__cover img{ width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-s); display: block; }
+.review--card .review__head{ flex-wrap: wrap; row-gap: 4px; }
+.review--card .review__body{ display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 600px){ #reviews-panel{ grid-template-columns: 1fr; } }
+.followed-lists{ margin-top: 40px; }
+.followed-lists h3{ margin: 0 0 16px; font-size: 1.125rem; }
+.panel-actions{ display: flex; justify-content: flex-end; margin-bottom: 16px; }
+.review--card .review__body + a{ display: inline-block; margin-top: 6px; font-size: .85rem; color: var(--amber); }

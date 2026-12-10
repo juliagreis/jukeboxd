@@ -35,6 +35,7 @@ config :hammer,
 
 config :jukeboxd,
   music_brainz_client: Jukeboxd.MusicBrainz.Client,
+  spotify_client: Jukeboxd.Spotify.Client,
   music_brainz_user_agent: "Jukeboxd/0.1 (contact@example.com)"
 
 config :jukeboxd,
@@ -49,6 +50,9 @@ config :jukeboxd, Oban,
        {"0 3 * * *", Jukeboxd.Workers.RefreshCatalogWorker}
      ]}
   ]
+
+# o `code` de autorização do Spotify não vai para os logs
+config :phoenix, :filter_parameters, ["password", "code", "state"]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
