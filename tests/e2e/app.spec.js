@@ -80,9 +80,22 @@ test('busca mostra aviso de importação e atualiza a lista quando chegam novos 
     return route.fulfill({ json: { data: { albums }, page: 1, hasMore: false, nextCursor: null, importing: calls < 2 } });
   });
   await page.goto('/search.html?q=importar');
-  await expect(page.getByText('Buscando mais resultados no MusicBrainz…')).toBeVisible();
+  // ainda importando e sem nada: carrega, sem dizer que não achou
+  await expect(page.getByText('Procurando “importar”…')).toBeVisible();
+  await expect(page.getByText(/Nenhum resultado/)).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Álbum Importado/ })).toBeVisible({ timeout: 8000 });
-  await expect(page.getByText('Buscando mais resultados no MusicBrainz…')).toBeHidden();
+  await expect(page.getByText('Procurando “importar”…')).toBeHidden();
+});
+
+test('busca só diz que não achou depois que a importação termina', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/search*', route => {
+    calls += 1;
+    return route.fulfill({ json: { data: { albums: [] }, page: 1, hasMore: false, nextCursor: null, importing: calls < 2 } });
+  });
+  await page.goto('/search.html?q=cinema%203000');
+  await expect(page.getByText('Procurando “cinema 3000”…')).toBeVisible();
+  await expect(page.getByText('Nenhum resultado em álbuns para “cinema 3000”.')).toBeVisible({ timeout: 8000 });
 });
 
 test('login avisa quando e-mail ou senha estão errados', async ({ page }) => {

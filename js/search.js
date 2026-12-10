@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   importNote.className = 'result-row__meta';
   importNote.setAttribute('role', 'status');
   importNote.hidden = true;
-  importNote.textContent = 'Buscando mais resultados no MusicBrainz…';
+  importNote.textContent = 'Procurando mais resultados…';
   resultsEl.before(importNote);
 
   const sortOptions = {
@@ -70,13 +70,18 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   form.addEventListener('submit', e => { e.preventDefault(); state.query = input.value.trim(); state.page = 1; render(); });
 
+  function loadingHTML() {
+    const what = state.query ? `Procurando “${escapeHTML(state.query)}”…` : 'Carregando…';
+    return `<div class="search-loading"><p class="search-loading__text" role="status">${what}</p>${'<div class="search-loading__row" aria-hidden="true"><span></span><span><i></i><i></i></span></div>'.repeat(4)}</div>`;
+  }
+
   // `retry` > 0 é uma nova tentativa silenciosa: mantém a lista na tela até chegar algo diferente.
   async function render(retry = 0) {
     const id = ++requestId;
     if (retry === 0) {
       importNote.hidden = true;
       lastHtml = '';
-      resultsEl.innerHTML = '<p class="empty-state" role="status">Buscando…</p>';
+      resultsEl.innerHTML = loadingHTML();
     }
     try {
       const response = await Api.search({ q: state.query, type: state.tab, genre: state.tab === 'albums' ? state.genre : '', year: state.tab === 'albums' ? state.year : '', sort: state.sort, page: state.page, limit: 30 });
@@ -90,16 +95,18 @@ document.addEventListener('DOMContentLoaded', () => {
         lists: a => `<a class="result-row" href="list-detail.html?id=${encodeURIComponent(a.id)}"><div class="cover">${a.cover ? `<img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="56" height="56" loading="lazy" decoding="async">` : `<span aria-hidden="true">${icon('music')}</span>`}</div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${plural(a.itemsCount || 0, 'álbum', 'álbuns')}, ${plural(a.likesCount || 0, 'curtida')}</div></div></a>`
       };
       let html = values.map(templates[state.tab]).join('');
-      if (!values.length) {
+      const again = response.importing && retry < 10; // até ~25 s: o MusicBrainz no Render leva 10 a 20 s
+      // sem nada ainda, mas a busca externa segue: continua carregando em vez de dizer que não achou
+      if (!values.length && again) html = loadingHTML();
+      else if (!values.length) {
         const labels = { albums: 'álbuns', songs: 'faixas', artists: 'artistas', users: 'usuários', lists: 'listas' };
         html = `<div class="card" style="padding:40px;text-align:center;color:var(--text-muted)">Nenhum resultado em ${labels[state.tab]}${state.query ? ` para “${escapeHTML(state.query)}”` : ''}.</div>`;
       }
-      html += `<nav class="search-pagination" aria-label="Paginação dos resultados"><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Anterior</button><span aria-live="polite">Página ${state.page}</span><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page + 1}" ${response.hasMore ? '' : 'disabled'}>Próxima</button></nav>`;
+      if (values.length || !again) html += `<nav class="search-pagination" aria-label="Paginação dos resultados"><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Anterior</button><span aria-live="polite">Página ${state.page}</span><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page + 1}" ${response.hasMore ? '' : 'disabled'}>Próxima</button></nav>`;
       const changed = html !== lastHtml;
       if (changed) resultsEl.innerHTML = html;
       lastHtml = html;
-      const again = response.importing && retry < 8; // até ~20 s: o MusicBrainz no Render leva 10 a 20 s
-      importNote.hidden = !again;
+      importNote.hidden = !(again && values.length);
       if (again) setTimeout(() => { if (id === requestId) render(retry + 1); }, 2500);
       if (!changed) return;
       resultsEl.querySelectorAll('[data-search-page]').forEach((button) => button.addEventListener('click', () => {
