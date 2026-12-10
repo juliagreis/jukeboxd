@@ -44,6 +44,44 @@ defmodule JukeboxdWeb.SpotifyTest do
     )
   end
 
+  test "as 4 chamadas ao Spotify rodam em paralelo e pedidos simultâneos dividem a busca", %{
+    user: user
+  } do
+    connection(user)
+    calls = :counters.new(1, [])
+
+    stub(Jukeboxd.SpotifyMock, :get, fn _path, "AT-old", _opts ->
+      :counters.add(calls, 1, 1)
+      Process.sleep(300)
+      {:ok, %{"items" => []}}
+    end)
+
+    {micros, results} =
+      :timer.tc(fn ->
+        [
+          Task.async(fn -> Spotify.suggestions(user.id) end),
+          Task.async(fn -> Spotify.recent(user.id) end)
+        ]
+        |> Task.await_many(5_000)
+      end)
+
+    assert [{:ok, _}, {:ok, []}] = results
+    # em sequência seriam 1200 ms; duas buscas simultâneas da mesma chave contam uma vez só
+    assert :counters.get(calls, 1) == 4
+    assert micros < 700_000
+  end
+
+  test "falha em uma das chamadas vira erro", %{user: user} do
+    connection(user)
+
+    stub(Jukeboxd.SpotifyMock, :get, fn
+      "/me/albums", _, _ -> {:error, :boom}
+      _, _, _ -> {:ok, %{"items" => []}}
+    end)
+
+    assert {:error, :boom} = Spotify.suggestions(user.id)
+  end
+
   test "rotas exigem login" do
     conn = build_conn()
     assert conn |> get("/api/spotify/status") |> json_response(401)

@@ -1,12 +1,11 @@
 /* Detalhe de faixa: avaliação, resenhas, favorito e diário usam a API. */
 document.addEventListener('DOMContentLoaded', async () => {
-  await (window.JukeboxdSessionReady || Promise.resolve(null));
   const head = document.getElementById('track-head');
   const id = qs('id');
   if (!id) { head.innerHTML = '<p role="alert">Faixa não informada. <a href="search.html?type=songs">Buscar faixas</a></p>'; return; }
 
   try {
-    const [{ data: track }, { data: initialReviews }] = await Promise.all([Api.track(id), Api.trackReviews(id)]);
+    const [{ data: track }, { data: initialReviews }] = await Promise.all([Api.track(id), Api.trackReviews(id), window.JukeboxdSessionReady || null]);
     const loggedIn = Session.isLoggedIn;
     const me = Session.user;
     let reviews = initialReviews;

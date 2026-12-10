@@ -321,12 +321,18 @@ test.describe('perfil e sino', () => {
   const bia = { id: 'user-2', name: 'Bia', handle: '@bia', following: false };
   const rated = (id, title, year, userRating) => ({ id, title, artist: 'X', year, cover: '/images/cover-placeholder.svg', userRating });
 
+  let followerCount = 1;
   async function mock(page, notes) {
     let unread = notes.length;
     await page.route('**/api/**', async route => {
       const { pathname } = new URL(route.request().url());
       if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
       if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me, unreadNotifications: unread } });
+      if (pathname === '/api/users/theo.f/page') {
+        const ratings = { data: [rated('a1', 'Velho', 2020, 5), rated('a2', 'Novo', 2024, 3.5), rated('a3', 'Novo 2', 2024, 5)], hasMore: false, genres: [], total: 3 };
+        const empty = { data: [] };
+        return route.fulfill({ json: { data: { user: { ...theo, counts: { ...theo.counts, followers: followerCount } }, ratings, diary: empty, reviews: empty, favorites: empty, lists: empty, followedLists: empty, followers: { data: [bia] }, following: empty, compatibility: { data: { score: 82, common: 5, shared: [rated('a1', 'Velho', 2020, 5)] } } } } });
+      }
       if (pathname === '/api/users/theo.f') return route.fulfill({ json: { data: theo } });
       if (pathname === '/api/users/theo.f/ratings') return route.fulfill({ json: { data: [rated('a1', 'Velho', 2020, 5), rated('a2', 'Novo', 2024, 3.5), rated('a3', 'Novo 2', 2024, 5)], hasMore: false, genres: [], total: 3 } });
       if (pathname === '/api/users/theo.f/followers') return route.fulfill({ json: { data: [bia] } });
@@ -337,6 +343,16 @@ test.describe('perfil e sino', () => {
       return route.fulfill({ json: { data: [] } });
     });
   }
+
+  test('contagem de seguidores no singular e no plural', async ({ page }) => {
+    await mock(page, []);
+    await page.goto('/profile.html?handle=theo.f');
+    await expect(page.locator('#open-followers')).toHaveText(/^1\s*seguidor$/);
+    followerCount = 2;
+    await page.reload();
+    await expect(page.locator('#open-followers')).toHaveText(/^2\s*seguidores$/);
+    followerCount = 1;
+  });
 
   test('compatibilidade, diálogo de seguidores e Estante por ano', async ({ page }) => {
     await mock(page, []);
@@ -444,7 +460,7 @@ test.describe('Spotify', () => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
     if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me, unreadNotifications: 0, spotify: extra['/api/spotify/status'] } });
-    if (pathname === '/api/users/marina.a') return route.fulfill({ json: { data: { ...me, joined: '2026' } } });
+    if (pathname === '/api/users/marina.a/page') return route.fulfill({ json: { data: { user: { ...me, joined: '2026' }, ratings: { data: [], hasMore: false, total: 0 }, diary: { data: [] }, reviews: { data: [] }, favorites: { data: [] }, lists: { data: [] }, followedLists: { data: [] }, followers: { data: [] }, following: { data: [] }, compatibility: null } } });
     if (extra[pathname]) return route.fulfill({ json: extra[pathname] });
     return route.fulfill({ json: { data: [] } });
   });
@@ -537,7 +553,9 @@ test.describe('Spotify', () => {
     expect(paths.filter(p => p === '/api/home')).toHaveLength(1);
     expect(paths.filter(p => p === '/api/auth/me')).toHaveLength(1);
     for (const gone of ['/api/spotify/status', '/api/notifications', '/api/feed', '/api/recommendations', '/api/users/suggestions']) expect(paths).not.toContain(gone);
-    expect(paths.indexOf('/api/spotify/recent')).toBeGreaterThan(paths.indexOf('/api/home'));
+    // Spotify sai junto com o /api/home, sem esperar por ele
+    expect(paths).toContain('/api/spotify/recent');
+    expect(paths).toContain('/api/spotify/suggestions');
   });
 
   test('home esconde a seção quando não há itens com capa', async ({ page }) => {
@@ -549,5 +567,79 @@ test.describe('Spotify', () => {
     await page.goto('/index.html');
     await sugestoes;
     await expect(page.locator('#spotify-section')).toBeHidden();
+  });
+});
+
+test.describe('Cache de GETs (stale-while-revalidate)', () => {
+  const me = { id: 'u1', name: 'Marina', handle: '@marina.a', email: 'm@x.dev' };
+  const popular = [{ ...album, id: 'album-1' }];
+
+  test('segunda visita à home desenha com o cache antes da rede responder', async ({ page }) => {
+    let delay = 0;
+    let homeCalls = 0;
+    await page.route('**/api/**', async route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me, unreadNotifications: 0 } });
+      if (pathname === '/api/home') {
+        homeCalls += 1;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        return route.fulfill({ json: { popular, newest: [], recommendations: [], suggestions: [], lastRating: null, feed: [] } });
+      }
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto('/index.html');
+    await expect(page.locator('#popular-list li')).toHaveCount(1);
+    await page.goto('/lists.html'); // troca de tela
+    delay = 2500;
+    const start = Date.now();
+    await page.goto('/index.html');
+    await expect(page.locator('#popular-list li')).toHaveCount(1, { timeout: 1500 });
+    expect(Date.now() - start).toBeLessThan(2000);
+    await expect.poll(() => homeCalls).toBe(2); // e a rede foi consultada em paralelo
+  });
+
+  test('depois de dar nota, o álbum mostra a nota nova (cache limpo pela escrita)', async ({ page }) => {
+    let rating = 4.5;
+    let delay = 0;
+    await page.route('**/api/**', async route => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me, unreadNotifications: 0 } });
+      if (pathname === '/api/albums/album-1/rating') { rating = 5; return route.fulfill({ json: { data: { value: 5 } } }); }
+      if (pathname === '/api/albums/album-1') {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        return route.fulfill({ json: { data: { ...album, rating, ratingsCount: 3, userRating: 0 } } });
+      }
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto('/album.html?id=album-1');
+    await expect(page.locator('#stat-rating-box')).toContainText('4.5');
+    await page.evaluate(() => Api.rateAlbum('album-1', 10));
+    delay = 800;
+    await page.goto('/album.html?id=album-1');
+    await page.waitForTimeout(300);
+    await expect(page.locator('#detail-head')).not.toContainText('4.5'); // sem cópia velha
+    await expect(page.locator('#stat-rating-box')).toContainText('5.0');
+  });
+
+  test('voltar no navegador restaura a página do bfcache e a API não guarda erros', async ({ page }) => {
+    let fail = true;
+    await page.route('**/api/**', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user: null } });
+      if (pathname === '/api/home') return fail ? route.fulfill({ status: 500, json: { error: 'x' } }) : route.fulfill({ json: { popular, newest: [], recommendations: [], suggestions: [], lastRating: null, feed: [] } });
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto('/index.html');
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter(k => k.includes('/home')))).toEqual([]);
+    fail = false;
+    await page.goto('/lists.html');
+    await page.goBack();
+    await expect(page.locator('#popular-list li')).toHaveCount(1);
+    const type = await page.evaluate(() => performance.getEntriesByType('navigation')[0].type);
+    expect(type).toBe('back_forward');
   });
 });

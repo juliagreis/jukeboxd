@@ -25,12 +25,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     grid.setAttribute('aria-busy', 'true');
     grid.innerHTML = '<p role="status">Carregando listas…</p>';
     try {
-      const { data } = await Api.lists({ filter });
+      await Api.swr(() => Api.lists({ filter }), ({ data }) => {
       if (id !== requestId) return;
       const lists = filter === 'mine' ? data.filter(l => l.userId === me?.id) : data;
       grid.innerHTML = lists.length
         ? lists.map(listCardHTML).join('')
         : `<p>${{ mine: 'Você ainda não tem listas. Use “Nova lista” para criar a primeira.', following: 'Você ainda não segue nenhuma lista.' }[filter] || 'Nenhuma lista pública encontrada.'}</p>`;
+      });
     } catch (error) { if (id === requestId) setError(error); }
     finally { if (id === requestId) grid.removeAttribute('aria-busy'); }
   }

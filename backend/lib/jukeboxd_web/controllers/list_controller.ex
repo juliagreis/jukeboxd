@@ -15,26 +15,26 @@ defmodule JukeboxdWeb.ListController do
   @doc "GET /api/users/:handle/lists"
   def by_user(conn, %{"handle" => handle}) do
     case Accounts.get_user_by_handle(handle) do
-      %{} = owner ->
-        lists = Lists.list_for_user(owner.id, conn.assigns.current_user)
-        json(conn, %{data: Enum.map(lists, &serialize/1)})
-
-      nil ->
-        {:error, :not_found}
+      %{} = owner -> json(conn, by_user_data(owner, conn.assigns.current_user))
+      nil -> {:error, :not_found}
     end
   end
+
+  @doc false
+  def by_user_data(owner, viewer),
+    do: %{data: owner.id |> Lists.list_for_user(viewer) |> Enum.map(&serialize/1)}
 
   @doc "GET /api/users/:handle/followed-lists: listas que a pessoa segue (só as visíveis para quem pede)"
   def followed_by_user(conn, %{"handle" => handle}) do
     case Accounts.get_user_by_handle(handle) do
-      %{} = user ->
-        lists = Lists.followed_by(user.id, conn.assigns.current_user)
-        json(conn, %{data: Enum.map(lists, &serialize/1)})
-
-      nil ->
-        {:error, :not_found}
+      %{} = user -> json(conn, followed_data(user, conn.assigns.current_user))
+      nil -> {:error, :not_found}
     end
   end
+
+  @doc false
+  def followed_data(user, viewer),
+    do: %{data: user.id |> Lists.followed_by(viewer) |> Enum.map(&serialize/1)}
 
   @doc "GET /api/lists/:id: detalhe com os itens ordenados"
   def show(conn, %{"id" => id}) do

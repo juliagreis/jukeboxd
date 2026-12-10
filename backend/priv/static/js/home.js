@@ -110,7 +110,7 @@ async function renderSpotify() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  await (window.JukeboxdSessionReady || Promise.resolve(null));
+  const session = window.JukeboxdSessionReady || Promise.resolve(null);
   const feedEl = document.getElementById('feed-list');
   const popularEl = document.getElementById('popular-list');
   const followEl = document.getElementById('follow-list');
@@ -119,10 +119,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   const empty = (target, message) => { target.innerHTML = `<li class="empty-state">${escapeHTML(message)}</li>`; };
   const inviteHTML = '<li class="feed-invite"><a href="register.html">Entre</a> para seguir pessoas e acompanhar o que elas ouvem.</li>';
 
-  try {
+  // listeners e botão "Ver mais" criados uma vez só: draw() pode rodar de novo com dados novos
+  followEl.addEventListener('click', async event => {
+    const button = event.target.closest('[data-follow]');
+    if (!button) return;
+    const following = button.getAttribute('aria-pressed') === 'true';
+    button.disabled = true;
+    try {
+      await (following ? Api.unfollowUser(button.dataset.follow) : Api.followUser(button.dataset.follow));
+      button.setAttribute('aria-pressed', String(!following));
+      button.textContent = following ? 'Seguir' : 'Seguindo';
+    } catch (error) { showToast(errorMessage(error), 'error'); }
+    finally { button.disabled = false; }
+  });
+  feedEl.addEventListener('click', onFeedClick);
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'btn btn--ghost feed-more';
+  more.textContent = 'Ver mais';
+  let items = [];
+  let shown = 0;
+  const showMore = () => {
+    feedEl.insertAdjacentHTML('beforeend', items.slice(shown, shown + 15).map(a => feedItemHTML(a, true)).join(''));
+    shown += 15;
+    more.hidden = shown >= items.length;
+  };
+  more.addEventListener('click', showMore);
+
+  async function draw(home) {
+    await session;
     const current = Session.user;
     // uma só requisição traz todas as seções (cada uma já vem vazia se falhar no servidor)
-    const home = await Api.home();
     const albums = home.popular || [];
     const newest = home.newest || [];
     const suggestions = home.suggestions || [];
@@ -149,45 +176,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     followEl.innerHTML = suggestions.filter(u => !current || u.id !== current.id).map(u => `<li><a href="${profileHref(u)}" aria-label="Perfil de ${escapeHTML(u.name)}">${avatarHTML(u, 42)}</a><div class="who">${userLink(u, escapeHTML(u.name))}<span>${escapeHTML(u.handle)}</span></div>${current ? `<button class="btn btn--ghost btn--sm" type="button" data-follow="${escapeHTML(u.handle)}" aria-pressed="false">Seguir</button>` : ''}</li>`).join('');
     if (!followEl.innerHTML) empty(followEl, current ? 'Você já segue todo mundo por aqui.' : 'Ainda não há pessoas para sugerir.');
-    followEl.addEventListener('click', async event => {
-      const button = event.target.closest('[data-follow]');
-      if (!button) return;
-      const following = button.getAttribute('aria-pressed') === 'true';
-      button.disabled = true;
-      try {
-        await (following ? Api.unfollowUser(button.dataset.follow) : Api.followUser(button.dataset.follow));
-        button.setAttribute('aria-pressed', String(!following));
-        button.textContent = following ? 'Seguir' : 'Seguindo';
-      } catch (error) { showToast(errorMessage(error), 'error'); }
-      finally { button.disabled = false; }
-    });
-
     if (current) {
       document.getElementById('feed-heading').textContent = 'Novidades de quem você segue';
       // 15 novidades por vez; "Ver mais" mostra as próximas 15
-      const items = groupFeed(activities);
-      let shown = 0;
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'btn btn--ghost feed-more';
-      more.textContent = 'Ver mais';
-      const showMore = () => {
-        feedEl.insertAdjacentHTML('beforeend', items.slice(shown, shown + 15).map(a => feedItemHTML(a, true)).join(''));
-        shown += 15;
-        more.hidden = shown >= items.length;
-      };
+      items = groupFeed(activities);
+      shown = 0;
       feedEl.innerHTML = '';
       showMore();
-      feedEl.after(more);
-      more.addEventListener('click', showMore);
+      if (!more.isConnected) feedEl.after(more);
       if (!activities.length) empty(feedEl, 'Ainda não há atividade de pessoas que você segue.');
-      feedEl.addEventListener('click', onFeedClick);
     } else {
       feedEl.innerHTML = groupFeed(activities).slice(0, 6).map(a => feedItemHTML(a, false)).join('') + inviteHTML;
     }
+  }
+
+  // cópia do sessionStorage desenha na hora; /api/home segue em paralelo com a sessão e redesenha se mudou
+  session.then(() => { if (Session.user) renderSpotify(); }); // Spotify também em paralelo
+  try {
+    await Api.swr(() => Api.home(), draw);
   } catch (error) {
     [feedEl, popularEl, followEl, recEl, newEl].forEach(el => { el.innerHTML = `<p class="empty-state">${escapeHTML(error.message || 'Não foi possível carregar esta seção.')}</p>`; });
   }
-  // Spotify só depois do resto da home, para não competir pelas conexões do banco
-  if (Session.user) renderSpotify();
 });
