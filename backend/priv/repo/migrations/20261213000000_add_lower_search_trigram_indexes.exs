@@ -1,6 +1,7 @@
-defmodule Jukeboxd.Repo.Migrations.AddSearchTrigramIndexes do
+defmodule Jukeboxd.Repo.Migrations.AddLowerSearchTrigramIndexes do
   use Ecto.Migration
 
+  # Índices em lower(coluna), que é a expressão que a busca usa (`LIKE lower(...)`).
   # pg_trgm vem nos contrib do Postgres (Render incluso). Se o usuário do banco não puder criar
   # extensões, rode `CREATE EXTENSION pg_trgm` como superusuário antes do deploy.
   def up do
