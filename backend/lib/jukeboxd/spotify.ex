@@ -129,11 +129,13 @@ defmodule Jukeboxd.Spotify do
     end
   end
 
-  @recent_limit 30
+  @recent_limit 50
+  @recent_albums 20
 
   @doc """
-  Últimas faixas ouvidas (até #{@recent_limit}), só as com capa. `albumId` aparece quando o álbum
-  existe no catálogo (mesma regra de casamento das sugestões).
+  Álbuns ouvidos recentemente (até #{@recent_albums}, distintos, o mais recente primeiro), só os
+  com capa. `playedAt` é a última escuta; `albumId` aparece quando o álbum existe no catálogo
+  (mesma regra de casamento das sugestões).
   """
   def recent(user_id) do
     with %Connection{} = conn <- get_connection(user_id) || {:error, :not_connected},
@@ -143,10 +145,14 @@ defmodule Jukeboxd.Spotify do
       catalog = catalog_albums(names)
 
       {:ok,
-       Enum.map(tracks, fn t ->
+       tracks
+       |> Enum.uniq_by(&{String.downcase(&1.albumTitle), artist_key(&1.artist)})
+       |> Enum.take(@recent_albums)
+       |> Enum.map(fn t ->
          album = find_album(catalog, t.albumTitle, t.artist)
 
          t
+         |> Map.delete(:trackTitle)
          |> Map.put(:albumId, album && album.id)
          |> Map.put(:searchQuery, "#{strip_suffix(t.albumTitle)} #{t.artist}")
        end)}

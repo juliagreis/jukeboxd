@@ -118,7 +118,7 @@ test.describe('início logado', () => {
       const { pathname } = new URL(route.request().url());
       if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
       if (pathname === '/api/auth/me') return route.fulfill({ json: { user } });
-      if (pathname === '/api/feed') return route.fulfill({ json: { data: many, nextCursor: null } });
+      if (pathname === '/api/home') return route.fulfill({ json: { feed: many, popular: [], newest: [], recommendations: [], suggestions: [], lastRating: null } });
       return route.fulfill({ json: { data: [] } });
     });
     await page.goto('/index.html');
@@ -136,8 +136,7 @@ test.describe('início logado', () => {
       if (method !== 'GET') calls.push({ method, pathname });
       if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
       if (pathname === '/api/auth/me') return route.fulfill({ json: { user } });
-      if (pathname === '/api/feed') return route.fulfill({ json: { data: feed, nextCursor: null } });
-      if (pathname === '/api/users/suggestions') return route.fulfill({ json: { data: [] } });
+      if (pathname === '/api/home') return route.fulfill({ json: { feed, popular: [], newest: [], recommendations: [], suggestions: [], lastRating: null } });
       if (pathname === '/api/reviews/review-9/like') return route.fulfill({ json: { data: { liked: true, likesCount: 3 } } });
       return route.fulfill({ json: { data: [] } });
     });
@@ -160,7 +159,7 @@ test.describe('início logado', () => {
       if (route.request().method() !== 'GET') calls.push(pathname);
       if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
       if (pathname === '/api/auth/me') return route.fulfill({ json: { user } });
-      if (pathname === '/api/users/suggestions') return route.fulfill({ json: { data: [bia] } });
+      if (pathname === '/api/home') return route.fulfill({ json: { feed: [], popular: [], newest: [], recommendations: [], suggestions: [bia], lastRating: null } });
       return route.fulfill({ json: { data: [] } });
     });
     await page.goto('/index.html');
@@ -327,7 +326,7 @@ test.describe('perfil e sino', () => {
     await page.route('**/api/**', async route => {
       const { pathname } = new URL(route.request().url());
       if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'test-csrf' } });
-      if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me } });
+      if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me, unreadNotifications: unread } });
       if (pathname === '/api/users/theo.f') return route.fulfill({ json: { data: theo } });
       if (pathname === '/api/users/theo.f/ratings') return route.fulfill({ json: { data: [rated('a1', 'Velho', 2020, 5), rated('a2', 'Novo', 2024, 3.5), rated('a3', 'Novo 2', 2024, 5)], hasMore: false, genres: [], total: 3 } });
       if (pathname === '/api/users/theo.f/followers') return route.fulfill({ json: { data: [bia] } });
@@ -444,7 +443,7 @@ test.describe('Spotify', () => {
   const mockApi = (page, extra) => page.route('**/api/**', route => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/api/csrf') return route.fulfill({ json: { csrfToken: 'x' } });
-    if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me } });
+    if (pathname === '/api/auth/me') return route.fulfill({ json: { user: me, unreadNotifications: 0, spotify: extra['/api/spotify/status'] } });
     if (pathname === '/api/users/marina.a') return route.fulfill({ json: { data: { ...me, joined: '2026' } } });
     if (extra[pathname]) return route.fulfill({ json: extra[pathname] });
     return route.fulfill({ json: { data: [] } });
@@ -471,18 +470,20 @@ test.describe('Spotify', () => {
     await mockApi(page, {
       '/api/spotify/status': { available: true, connected: true, displayName: 'Marina no Spotify' },
       '/api/spotify/recent': { items: [
-        { trackTitle: 'Faixa Um', artist: 'Banda Exemplo', albumTitle: 'Disco de Teste', cover: '/images/cover-placeholder.svg', playedAt: new Date().toISOString(), albumId: 'album-1', searchQuery: 'Disco de Teste Banda Exemplo' },
-        { trackTitle: 'Faixa Dois', artist: 'Outra Banda', albumTitle: 'Fora', cover: '/images/cover-placeholder.svg', playedAt: new Date().toISOString(), albumId: null, searchQuery: 'Fora Outra Banda' },
+        { artist: 'Banda Exemplo', albumTitle: 'Disco de Teste', cover: '/images/cover-placeholder.svg', playedAt: new Date().toISOString(), albumId: 'album-1', searchQuery: 'Disco de Teste Banda Exemplo' },
+        { artist: 'Outra Banda', albumTitle: 'Fora', cover: '/images/cover-placeholder.svg', playedAt: new Date().toISOString(), albumId: null, searchQuery: 'Fora Outra Banda' },
       ] },
     });
     await page.goto('/profile.html');
     await expect(page.getByRole('link', { name: 'Conectar Spotify' })).toBeHidden();
     await page.getByRole('tab', { name: 'Spotify' }).click();
-    await expect(page.getByRole('heading', { name: 'Ouvidos recentemente' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Álbuns ouvidos recentemente' })).toBeVisible();
     const rows = page.locator('.spotify-recent li a');
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toHaveAttribute('href', 'album.html?id=album-1');
     await expect(rows.nth(1)).toHaveAttribute('href', 'search.html?q=Fora%20Outra%20Banda');
+    await expect(rows.first().locator('strong')).toHaveText('Disco de Teste');
+    await expect(rows.first().locator('small')).toHaveText('Banda Exemplo');
     await expect(page.getByText('Conectado como Marina no Spotify.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Desconectar' })).toBeVisible();
   });
@@ -512,6 +513,31 @@ test.describe('Spotify', () => {
     await expect(tiles.first()).toHaveAttribute('href', 'album.html?id=album-1');
     await expect(tiles.nth(1)).toHaveAttribute('href', 'search.html?q=Fora%20do%20Cat%C3%A1logo%20Outra%20Banda');
     await expect(tiles.nth(2).locator('span')).toHaveText('Outro Disco');
+  });
+
+  test('home mostra álbuns ouvidos há pouco sem repetir nas sugestões e sem chamadas redundantes', async ({ page }) => {
+    const cover = 'https://coverartarchive.org/release-group/x/front-250';
+    const ouvido = (albumId, albumTitle) => ({ artist: 'Banda', albumTitle, cover, playedAt: '2026-12-10T10:00:00Z', albumId, searchQuery: `${albumTitle} Banda` });
+    const paths = [];
+    page.on('request', r => { const { pathname } = new URL(r.url()); if (pathname.startsWith('/api/')) paths.push(pathname); });
+    await mockApi(page, {
+      '/api/spotify/status': { available: true, connected: true, displayName: 'Marina' },
+      '/api/spotify/recent': { items: [ouvido('album-1', 'Disco A'), ouvido(null, 'Disco B'), { ...ouvido('album-9', 'Sem Capa'), cover: null }] },
+      '/api/spotify/suggestions': { toRate: [{ ...album, id: 'album-1', title: 'Disco A', cover }, { ...album, id: 'album-2', title: 'Disco C', cover }], fromTopArtists: [] },
+    });
+    await page.goto('/index.html');
+    await expect(page.getByText('Ouvidos agora há pouco')).toBeVisible();
+    const recentes = page.locator('#spotify-recent-row a');
+    await expect(recentes).toHaveCount(2);
+    await expect(recentes.first()).toHaveAttribute('href', 'album.html?id=album-1');
+    await expect(recentes.nth(1)).toHaveAttribute('href', 'search.html?q=Disco%20B%20Banda');
+    await expect(page.locator('#spotify-row a')).toHaveCount(1);
+    await expect(page.locator('#spotify-row a span')).toHaveText('Disco C');
+    // uma só chamada /api/home, e o Spotify (status, sino, feed avulsos) sem requisições próprias
+    expect(paths.filter(p => p === '/api/home')).toHaveLength(1);
+    expect(paths.filter(p => p === '/api/auth/me')).toHaveLength(1);
+    for (const gone of ['/api/spotify/status', '/api/notifications', '/api/feed', '/api/recommendations', '/api/users/suggestions']) expect(paths).not.toContain(gone);
+    expect(paths.indexOf('/api/spotify/recent')).toBeGreaterThan(paths.indexOf('/api/home'));
   });
 
   test('home esconde a seção quando não há itens com capa', async ({ page }) => {

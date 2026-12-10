@@ -132,7 +132,7 @@
     unfollowList: (id) => request('/lists/' + id + '/follow', { method: 'DELETE' }),
     stats: (year) => request('/me/stats', { query: { year } }),
     statsYears: () => request('/me/stats/years'),
-    spotifyStatus: () => request('/spotify/status'),
+    home: () => request('/home'),
     spotifySuggestions: () => request('/spotify/suggestions'),
     spotifyRecent: () => request('/spotify/recent'),
     disconnectSpotify: () => request('/spotify', { method: 'DELETE' }),

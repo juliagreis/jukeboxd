@@ -227,7 +227,10 @@ defmodule JukeboxdWeb.SpotifyTest do
     assert Enum.map(body["fromTopArtists"], & &1["id"]) == [top_lp.id]
   end
 
-  test "recent lista faixas com capa e liga ao catálogo", %{conn: conn, user: user} do
+  test "recent agrupa faixas em álbuns distintos com capa e liga ao catálogo", %{
+    conn: conn,
+    user: user
+  } do
     connection(user)
     banda = Repo.insert!(%Artist{name: "Banda A"})
     disco = Repo.insert!(%Album{title: "Disco Um", artist_id: banda.id})
@@ -252,6 +255,7 @@ defmodule JukeboxdWeb.SpotifyTest do
            "items" => [
              track.("Faixa 1", "Disco Um (Deluxe)", "banda a", img),
              track.("Faixa 2", "Fora (Ao Vivo)", "Outra", img),
+             track.("Faixa 3", "disco um (deluxe)", "Banda A", img),
              track.("Sem Capa", "Disco Um", "Banda A", [])
            ]
          }}
@@ -263,7 +267,6 @@ defmodule JukeboxdWeb.SpotifyTest do
     assert %{"items" => [one, two]} = conn |> get("/api/spotify/recent") |> json_response(200)
 
     assert one == %{
-             "trackTitle" => "Faixa 1",
              "artist" => "banda a",
              "albumTitle" => "Disco Um (Deluxe)",
              "cover" => "https://i.scdn.co/x",

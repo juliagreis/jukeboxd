@@ -33,9 +33,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // A sessão (cookie HttpOnly) é a fonte de verdade; as telas esperam esta promessa.
   if (window.Api) {
-    window.JukeboxdSessionReady = Api.me().then(({ user }) => {
+    window.JukeboxdSessionReady = Api.me().then(({ user, unreadNotifications, spotify }) => {
       if (!user) throw new Error('visitante');
       Session.save(user);
+      Session.meta = { unread: unreadNotifications || 0, spotify };
       rememberLogin(true);
       document.querySelectorAll('[data-current-user-name]').forEach(el => { el.textContent = user.name; });
       // foto de perfil no cabeçalho (sem foto, a inicial colorida)
@@ -324,13 +325,16 @@ function lockPage(container, next, message, keep = '') {
 }
 
 /* ---- cartão de álbum ------------------------------------------------------ */
+/* capas pequenas: o Cover Art Archive tem miniatura de 250 px, bem mais leve que a de 500 */
+const thumbCover = url => String(url || '').replace('/front-500', '/front-250');
+
 function albumTileHTML(album) {
   // encodeURIComponent não escapa o apóstrofo, que fecharia a string JS do onerror
   const safeId = encodeURIComponent(String(album.id)).replace(/'/g, '%27');
   const fallback = 'images/cover-placeholder.svg';
   return `
   <a class="album-tile" href="${album.href ? escapeHTML(album.href) : `album.html?id=${safeId}`}">
-    <div class="cover"><img src="${escapeHTML(encodeURI(album.cover || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" loading="lazy" onerror="this.onerror=null;this.src='${fallback}'"></div>
+    <div class="cover"><img src="${escapeHTML(encodeURI(thumbCover(album.cover) || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" width="500" height="500" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${fallback}'"></div>
     <div class="album-tile__title">${escapeHTML(album.title)}</div>
     <div class="album-tile__artist">${escapeHTML(album.artist)}</div>
     ${album.recommendationReason ? `<div class="album-tile__reason">${escapeHTML(album.recommendationReason)}</div>` : ''}
@@ -677,7 +681,8 @@ function setupBell() {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close({ focus: true }); });
   document.addEventListener('click', e => { if (!panel.hidden && !wrap.contains(e.target)) close(); });
-  load();
+  // a contagem vem do /api/auth/me; a lista só é buscada ao abrir o sino
+  paint({ data: [], unreadCount: Session.meta?.unread || 0 });
 }
 
 /** Diálogo de pessoas (seguidores, seguindo, quem curtiu), com botão Seguir.

@@ -6,7 +6,9 @@
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml"><title>Jukeboxd</title>
 <meta name="description" content="Jukeboxd é a plataforma social para registrar, avaliar e descobrir músicas e álbuns.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://coverartarchive.org">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap"></noscript>
 <link rel="stylesheet" href="css/main.css">
 <link rel="stylesheet" href="css/pages.css">
 <script>try{if(localStorage.getItem('jukeboxd:logado'))document.documentElement.classList.add('is-logged')}catch(e){}</script>
@@ -59,7 +61,7 @@
       <div class="hero__visual">
         <div class="hero__disc">
           <div class="disc"><div class="disc-label"></div></div>
-          <div class="hero__sleeve" id="hero-sleeve"><img src="images/cover-placeholder.svg" alt="Capa de álbum"></div>
+          <div class="hero__sleeve" id="hero-sleeve"><img src="images/cover-placeholder.svg" alt="Capa de álbum" width="500" height="500"></div>
         </div>
         <p class="hero__caption" id="hero-caption"></p>
       </div>
@@ -78,8 +80,14 @@
       <aside class="side-panel">
         <section id="spotify-section" aria-labelledby="spotify-heading" hidden>
           <h2 id="spotify-heading" style="font-size:1.1rem">Do seu Spotify</h2>
-          <p class="spotify-strip__sub">ouvidos e ainda sem nota</p>
-          <div class="spotify-strip__row" id="spotify-row"></div>
+          <div id="spotify-recent" hidden>
+            <p class="spotify-strip__sub">Ouvidos agora há pouco</p>
+            <div class="spotify-strip__row" id="spotify-recent-row"></div>
+          </div>
+          <div id="spotify-suggested" hidden>
+            <p class="spotify-strip__sub">ouvidos e ainda sem nota</p>
+            <div class="spotify-strip__row" id="spotify-row"></div>
+          </div>
         </section>
         <section aria-labelledby="pop-heading">
           <div class="section-head"><h2 id="pop-heading" style="font-size:1.1rem">Mais ouvidos nos últimos 7 dias</h2></div>
