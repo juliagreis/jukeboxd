@@ -88,11 +88,25 @@ document.addEventListener('DOMContentLoaded', () => {
       if (id !== requestId) return;
       const values = response.data[state.tab] || [];
       const templates = {
-        albums: a => `<a class="result-row is-album" href="album.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="56" height="56" loading="lazy" decoding="async"></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${[a.artist, a.year, a.genre].filter(Boolean).map(escapeHTML).join(', ')} ${Number(a.ratingsCount ?? a.rating ?? 0) > 0 ? renderStars(Number(a.rating || 0)) : '<span class="result-row__none">sem notas</span>'}</div></div></a>`,
-        artists: a => `<a class="result-row" href="artist.html?id=${encodeURIComponent(a.id)}"><div class="cover" style="border-radius:50%"><img src="${escapeHTML(a.image)}" alt="" width="56" height="56" loading="lazy" decoding="async"></div><div><div class="result-row__title">${escapeHTML(a.name)}</div></div></a>`,
-        songs: a => `<a class="result-row is-song" href="track.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(thumbCover(a.album.cover))}" alt="" width="56" height="56" loading="lazy" decoding="async"></div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${escapeHTML(a.album.artist)}, ${escapeHTML(a.album.title)}, ${escapeHTML(a.len || '')}</div></div></a>`,
+        albums: a => `<a class="result-row is-album" href="album.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="56" height="56" loading="lazy" decoding="async">
+        </div>
+        <div>
+          <div class="result-row__title">${escapeHTML(a.title)}</div>
+          <div class="result-row__meta">${[a.artist, a.year, a.genre].filter(Boolean).map(escapeHTML).join(', ')} ${Number(a.ratingsCount ?? a.rating ?? 0) > 0 ? renderStars(Number(a.rating || 0)) : '<span class="result-row__none">sem notas</span>'}</div>
+        </div></a>`,
+        artists: a => `<a class="result-row" href="artist.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(a.image)}" alt="" width="56" height="56" loading="lazy" decoding="async"></div><div><div class="result-row__title">${escapeHTML(a.name)}</div></div></a>`,
+        songs: a => `<a class="result-row is-song" href="track.html?id=${encodeURIComponent(a.id)}"><div class="cover"><img src="${escapeHTML(thumbCover(a.album.cover))}" alt="" width="56" height="56" loading="lazy" decoding="async">
+        </div>
+        <div>
+          <div class="result-row__title">${escapeHTML(a.title)}</div>
+          <div class="result-row__meta">${escapeHTML(a.album.artist)}, ${escapeHTML(a.album.title)}, ${escapeHTML(a.len || '')}</div>
+        </div></a>`,
         users: a => `<a class="result-row" href="profile.html?handle=${encodeURIComponent(a.handle)}">${avatarHTML(a, 56)}<div><div class="result-row__title">${escapeHTML(a.name)}</div><div class="result-row__meta">${escapeHTML(a.handle)}</div></div></a>`,
-        lists: a => `<a class="result-row" href="list-detail.html?id=${encodeURIComponent(a.id)}"><div class="cover">${a.cover ? `<img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="56" height="56" loading="lazy" decoding="async">` : `<span aria-hidden="true">${icon('music')}</span>`}</div><div><div class="result-row__title">${escapeHTML(a.title)}</div><div class="result-row__meta">${plural(a.itemsCount || 0, 'álbum', 'álbuns')}, ${plural(a.likesCount || 0, 'curtida')}</div></div></a>`
+        lists: a => `<a class="result-row" href="list-detail.html?id=${encodeURIComponent(a.id)}"><div class="cover">${a.cover ? `<img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="56" height="56" loading="lazy" decoding="async">` : `<span aria-hidden="true">${icon('music')}</span>`}</div>
+        <div>
+          <div class="result-row__title">${escapeHTML(a.title)}</div>
+          <div class="result-row__meta">${plural(a.itemsCount || 0, 'álbum', 'álbuns')}, ${plural(a.likesCount || 0, 'curtida')}</div>
+        </div></a>`
       };
       let html = values.map(templates[state.tab]).join('');
       const again = response.importing && retry < 10; // até ~25 s: o MusicBrainz no Render leva 10 a 20 s
@@ -100,9 +114,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!values.length && again) html = loadingHTML();
       else if (!values.length) {
         const labels = { albums: 'álbuns', songs: 'faixas', artists: 'artistas', users: 'usuários', lists: 'listas' };
-        html = `<div class="card" style="padding:40px;text-align:center;color:var(--text-muted)">Nenhum resultado em ${labels[state.tab]}${state.query ? ` para “${escapeHTML(state.query)}”` : ''}.</div>`;
+        html = `<div class="card message-card">Nenhum resultado em ${labels[state.tab]}${state.query ? ` para “${escapeHTML(state.query)}”` : ''}.</div>`;
       }
-      if (values.length || !again) html += `<nav class="search-pagination" aria-label="Paginação dos resultados"><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Anterior</button><span aria-live="polite">Página ${state.page}</span><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page + 1}" ${response.hasMore ? '' : 'disabled'}>Próxima</button></nav>`;
+      if (values.length || !again) html += `<nav class="search-pagination" aria-label="Paginação dos resultados"><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>Anterior</button><span aria-live="polite">Página ${state.page}</span><button class="btn btn--ghost btn--sm" type="button" data-search-page="${state.page + 1}" ${response.hasMore ? '' : 'disabled'}>Próxima</button>
+      </nav>`;
       const changed = html !== lastHtml;
       if (changed) resultsEl.innerHTML = html;
       lastHtml = html;
@@ -117,7 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resultsEl.focus({ preventScroll: true });
       }));
     } catch (error) {
-      if (id === requestId) resultsEl.innerHTML = `<div class="card" role="alert" style="padding:32px;text-align:center">${escapeHTML(error.message || 'Falha ao buscar.')} <button class="btn btn--ghost" id="retry-search">Tentar novamente</button></div>`;
+      if (id === requestId) resultsEl.innerHTML = `<div class="card message-card" role="alert">${escapeHTML(error.message || 'Falha ao buscar.')} <button class="btn btn--ghost" id="retry-search">Tentar novamente</button></div>`;
       document.getElementById('retry-search')?.addEventListener('click', () => render());
     }
   }

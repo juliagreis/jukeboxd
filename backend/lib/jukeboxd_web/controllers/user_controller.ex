@@ -1,9 +1,8 @@
 defmodule JukeboxdWeb.UserController do
   use JukeboxdWeb, :controller
 
-  alias Jukeboxd.{Accounts, Library, Pagination, Parallel, Reviews, Social}
-  alias JukeboxdWeb.{ListController, Serializers, SocialController}
-  alias JukeboxdWeb.AvatarStorage
+  alias Jukeboxd.{Accounts, Images, Library, Lists, Pagination, Parallel, Reviews, Social}
+  alias JukeboxdWeb.Serializers
 
   action_fallback(JukeboxdWeb.FallbackController)
 
@@ -29,14 +28,15 @@ defmodule JukeboxdWeb.UserController do
         {:diary, nil, fn -> diary_data(user, %{}) end},
         {:reviews, nil, fn -> reviews_data(user, viewer && viewer.id, %{}) end},
         {:favorites, nil, fn -> favorites_data(user) end},
-        {:lists, nil, fn -> ListController.by_user_data(user, viewer) end},
-        {:followedLists, nil, fn -> ListController.followed_data(user, viewer) end},
-        {:followers, nil,
-         fn -> SocialController.people_data(viewer, Social.followers(user.id)) end},
-        {:following, nil,
-         fn -> SocialController.people_data(viewer, Social.following(user.id)) end},
+        {:lists, nil, fn -> data(Serializers.lists(Lists.list_for_user(user.id, viewer))) end},
+        {:followedLists, nil,
+         fn -> data(Serializers.lists(Lists.followed_by(user.id, viewer))) end},
+        {:followers, nil, fn -> data(Serializers.people(viewer, Social.followers(user.id))) end},
+        {:following, nil, fn -> data(Serializers.people(viewer, Social.following(user.id))) end},
         {:compatibility, nil,
-         fn -> if others, do: SocialController.compatibility_data(viewer, user) end}
+         fn ->
+           if others, do: data(Serializers.compatibility(Social.compatibility(viewer, user)))
+         end}
       ]
 
       json(conn, %{
@@ -53,8 +53,7 @@ defmodule JukeboxdWeb.UserController do
         following: length(Social.following(user.id))
       })
 
-    mode = user.showcase_mode || "latest_rated"
-    {showcase_label, showcase_album} = Library.showcase_album(user.id, mode)
+    {mode, showcase_label, showcase_album} = Library.showcase_album(user.id, user.showcase_mode)
 
     user
     |> Serializers.user()
@@ -89,14 +88,14 @@ defmodule JukeboxdWeb.UserController do
   def upload_avatar(conn, %{"avatar" => %Plug.Upload{} = upload}) do
     user = conn.assigns.current_user
 
-    with {:ok, avatar_url} <- AvatarStorage.store(upload) do
+    with {:ok, avatar_url} <- Images.store(upload) do
       case Accounts.update_profile(user, %{"avatar_url" => avatar_url}) do
         {:ok, updated_user} ->
-          AvatarStorage.delete_old(user.avatar_url)
+          Images.delete(user.avatar_url)
           json(conn, %{data: Serializers.me(updated_user)})
 
         {:error, changeset} ->
-          AvatarStorage.delete_old(avatar_url)
+          Images.delete(avatar_url)
           {:error, changeset}
       end
     end
@@ -201,4 +200,7 @@ defmodule JukeboxdWeb.UserController do
   end
 
   defp viewer_id(conn), do: conn.assigns.current_user && conn.assigns.current_user.id
+
+  # as seções do perfil têm o mesmo formato das rotas individuais: `%{data: ...}`
+  defp data(value), do: %{data: value}
 end

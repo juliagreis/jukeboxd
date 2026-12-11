@@ -2,7 +2,7 @@ defmodule JukeboxdWeb.HomeController do
   use JukeboxdWeb, :controller
 
   alias Jukeboxd.{Catalog, Library, Parallel, Social}
-  alias JukeboxdWeb.{FeedController, Serializers}
+  alias JukeboxdWeb.Serializers
 
   @doc """
   GET /api/home: todas as seções do início numa só requisição. As seções são independentes e
@@ -18,14 +18,28 @@ defmodule JukeboxdWeb.HomeController do
       {:recommendations, [], fn -> recommendations(user) end},
       {:suggestions, [], fn -> Enum.map(Social.suggestions(user, 10), &Serializers.user/1) end},
       {:lastRating, nil, fn -> user && last_rating(user) end},
-      {:feed, [], fn -> FeedController.items(user) end}
+      {:feed, [],
+       fn -> user |> viewer_id() |> Social.feed_items() |> Enum.map(&Serializers.feed_item/1) end}
     ]
 
     json(conn, Parallel.run(sections))
   end
 
-  # iguais para todo mundo: cache de 60 s
-  defp public(key, params), do: Parallel.cached({:home, key}, fn -> albums(params) end)
+  # iguais para todo mundo: cache de 60 s (0 nos testes desliga)
+  defp public(key, params) do
+    case Application.get_env(:jukeboxd, :public_cache_ttl, :timer.seconds(60)) do
+      0 ->
+        albums(params)
+
+      ttl ->
+        {_status, value} =
+          Cachex.fetch(:jukeboxd_cache, {:home, key}, fn _ ->
+            {:commit, albums(params), expire: ttl}
+          end)
+
+        value
+    end
+  end
 
   defp albums(params), do: params |> Catalog.list_albums() |> Enum.map(&Serializers.album/1)
 
@@ -52,4 +66,7 @@ defmodule JukeboxdWeb.HomeController do
         nil
     end
   end
+
+  defp viewer_id(nil), do: nil
+  defp viewer_id(user), do: user.id
 end

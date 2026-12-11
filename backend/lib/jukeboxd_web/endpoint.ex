@@ -13,9 +13,10 @@ defmodule JukeboxdWeb.Endpoint do
     secure: Application.compile_env(:jukeboxd, :session_secure, false)
   ]
 
-  # Estáticos servidos de "priv/static". Com `gzip: true` o Plug.Static entrega o arquivo `.gz` ao lado
-  # do original quando o navegador aceita (`sh scripts/sync-static.sh` gera os `.gz`).
-  # css/js/imagens: cache de 10 min (sem versão no nome, um cache longo deixaria JS velho depois do deploy); as páginas HTML sempre revalidam, para um deploy aparecer logo.
+  # Estáticos de "priv/static". Com `gzip: true`, entrega o `.gz` ao lado do original quando o
+  # navegador aceita; os `.gz` são gerados no build do Docker.
+  # css/js/imagens: cache de 10 min, porque sem versão no nome um cache longo deixaria JS velho
+  # depois do deploy; as páginas HTML sempre revalidam.
   plug(Plug.Static,
     at: "/",
     from: :jukeboxd,

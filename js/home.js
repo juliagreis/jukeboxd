@@ -32,8 +32,19 @@ function feedItemHTML(a, loggedIn = true) {
   if (a.verb === 'rated' || a.verb === 'reviewed') {
     const review = a.verb === 'reviewed' ? a.review : null;
     const target = `album.html?id=${encodeURIComponent(meta.albumId || '')}${review ? `#review-${encodeURIComponent(review.id)}` : ''}`;
-    const body = `<div class="feed-item__album">${coverHTML(meta)}<div>${meta.trackId ? stars : `<a class="feed-item__stars" href="${target}" aria-label="${review ? 'Ler a resenha' : 'Ver o álbum'}">${stars}</a>`}${review && meta.excerpt ? `<p class="feed-item__quote">${escapeHTML(excerpt(meta.excerpt))}</p>` : ''}</div></div>`;
-    const actions = review && loggedIn ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review="${escapeHTML(review.id)}" aria-pressed="${Boolean(review.liked)}" aria-label="Curtir resenha de ${escapeHTML(actor.name || 'Usuário')}: ${plural(review.likesCount || 0, 'curtida')}"><span aria-hidden="true">${icon('heart', { filled: review.liked })}</span> Curtir</button>${likersButtonHTML('review', review.id, review.likesCount)}<button class="btn btn--ghost btn--sm" type="button" data-toggle-comments="${escapeHTML(review.id)}" aria-expanded="false"><span>Comentar (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</span></button>` : '';
+    const body = `<div class="feed-item__album">${coverHTML(meta)}
+      <div>${meta.trackId ? stars : `<a class="feed-item__stars" href="${target}" aria-label="${review ? 'Ler a resenha' : 'Ver o álbum'}">${stars}</a>`}${review && meta.excerpt ? `<p class="feed-item__quote">${escapeHTML(excerpt(meta.excerpt))}</p>` : ''}</div>
+    </div>`;
+    const actions = review && loggedIn
+      ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review="${escapeHTML(review.id)}" aria-pressed="${Boolean(review.liked)}"
+           aria-label="Curtir resenha de ${escapeHTML(actor.name || 'Usuário')}: ${plural(review.likesCount || 0, 'curtida')}">
+           <span aria-hidden="true">${icon('heart', { filled: review.liked })}</span> Curtir
+         </button>
+         ${likersButtonHTML('review', review.id, review.likesCount)}
+         <button class="btn btn--ghost btn--sm" type="button" data-toggle-comments="${escapeHTML(review.id)}" aria-expanded="false">
+           <span>Comentar (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</span>
+         </button>`
+      : '';
     return wrap(`${who} ${review ? 'escreveu uma resenha sobre' : 'avaliou'} ${link}`, body + (review ? `<div data-comments-for="${escapeHTML(review.id)}" hidden></div>` : ''), actions);
   }
   const verb = a.verb === 'favorited' ? 'favoritou' : a.verb === 'logged' ? 'registrou uma escuta de' : 'teve uma atividade em';
@@ -66,7 +77,13 @@ async function onFeedClick(event) {
 function renderLastDisc(rated) {
   document.getElementById('last-disc-heading').textContent = rated ? 'Seu último disco' : 'Avalie seu primeiro álbum';
   document.getElementById('last-disc-body').innerHTML = rated
-    ? `<div class="last-disc__card">${coverHTML({ albumId: rated.id, title: rated.title, cover: rated.cover })}<div><h2><a href="album.html?id=${encodeURIComponent(rated.id)}">${escapeHTML(rated.title)}</a></h2><p>${artistLink(rated.artist, rated.artistId)}</p>${renderStars(Number(rated.userRating))}<p>Nota de ${escapeHTML(new Date(rated.ratedAt).toLocaleDateString('pt-BR'))}</p></div></div>`
+    ? `<div class="last-disc__card">${coverHTML({ albumId: rated.id, title: rated.title, cover: rated.cover })}
+      <div>
+        <h2><a href="album.html?id=${encodeURIComponent(rated.id)}">${escapeHTML(rated.title)}</a></h2>
+        <p>${artistLink(rated.artist, rated.artistId)}</p>${renderStars(Number(rated.userRating))}
+        <p>Nota de ${escapeHTML(new Date(rated.ratedAt).toLocaleDateString('pt-BR'))}</p>
+      </div>
+    </div>`
     : '<p class="empty-state">Dê sua primeira nota para ela aparecer aqui. <a href="search.html">Buscar álbuns</a></p>';
 }
 const hasCover = a => a.cover && !/placeholder/.test(a.cover);
@@ -162,7 +179,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (current) renderLastDisc(home.lastRating);
     else renderHero(activities, albums);
 
-    popularEl.innerHTML = albums.slice(0, 4).map(a => `<li><a class="cover" href="album.html?id=${encodeURIComponent(a.id)}" style="width:42px;height:42px" aria-hidden="true" tabindex="-1"><img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="42" height="42" loading="lazy" decoding="async"></a><div class="who"><a href="album.html?id=${encodeURIComponent(a.id)}">${escapeHTML(a.title)}</a><span>${artistLink(a.artist, a.artistId)}</span></div></li>`).join('');
+    popularEl.innerHTML = albums.slice(0, 4).map(a => `<li><a class="cover" href="album.html?id=${encodeURIComponent(a.id)}" aria-hidden="true" tabindex="-1"><img src="${escapeHTML(thumbCover(a.cover))}" alt="" width="42" height="42" loading="lazy" decoding="async"></a>
+      <div class="who"><a href="album.html?id=${encodeURIComponent(a.id)}">${escapeHTML(a.title)}</a><span>${artistLink(a.artist, a.artistId)}</span></div>
+    </li>`).join('');
     if (current) {
       recEl.innerHTML = recommendations.data.map(albumTileHTML).join('') || '<p class="empty-state">Dê nota a alguns álbuns para receber recomendações do seu gosto.</p>';
     } else {
@@ -178,7 +197,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }).slice(0, 6);
     newEl.innerHTML = releases.map(albumTileHTML).join('') || '<p class="empty-state">Ainda não há lançamentos no catálogo.</p>';
 
-    followEl.innerHTML = suggestions.filter(u => !current || u.id !== current.id).map(u => `<li><a href="${profileHref(u)}" aria-label="Perfil de ${escapeHTML(u.name)}">${avatarHTML(u, 42)}</a><div class="who">${userLink(u, escapeHTML(u.name))}<span>${escapeHTML(u.handle)}</span></div>${current ? `<button class="btn btn--ghost btn--sm" type="button" data-follow="${escapeHTML(u.handle)}" aria-pressed="false">Seguir</button>` : ''}</li>`).join('');
+    followEl.innerHTML = suggestions.filter(u => !current || u.id !== current.id).map(u => `<li><a href="${profileHref(u)}" aria-label="Perfil de ${escapeHTML(u.name)}">${avatarHTML(u, 42)}</a>
+      <div class="who">${userLink(u, escapeHTML(u.name))}<span>${escapeHTML(u.handle)}</span></div>${current ? `<button class="btn btn--ghost btn--sm" type="button" data-follow="${escapeHTML(u.handle)}" aria-pressed="false">Seguir</button>` : ''}
+    </li>`).join('');
     if (!followEl.innerHTML) empty(followEl, current ? 'Você já segue todo mundo por aqui.' : 'Ainda não há pessoas para sugerir.');
     if (current) {
       document.getElementById('feed-heading').textContent = 'Novidades de quem você segue';

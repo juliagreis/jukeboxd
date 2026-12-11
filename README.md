@@ -1,97 +1,73 @@
 # Jukeboxd
 
-Aplicação web para avaliar álbuns e faixas, escrever resenhas, manter um diário de escutas e montar listas de música. Feita com HTML/CSS/JS no front-end e Elixir/Phoenix + PostgreSQL no back-end.
+Site para avaliar álbuns e faixas, escrever resenhas, manter um diário de escutas e montar listas. O front-end é HTML, CSS e JavaScript sem framework; o back-end é uma API JSON em Elixir com Phoenix e PostgreSQL.
 
-**Site no ar:** https://jukeboxd-zumb.onrender.com  
-**Conta de teste:** `marina.a@jukeboxd.dev` / `senha123`  
-*(No plano gratuito do Render, o primeiro acesso depois de um tempo parado pode levar cerca de 1 minuto.)*
+Site no ar: https://jukeboxd-zumb.onrender.com
+Conta de teste: `marina.a@jukeboxd.dev`, senha `senha123`
 
-## Como rodar localmente
+O Render gratuito desliga o servidor quando fica parado, então o primeiro acesso pode levar cerca de um minuto.
 
-As instruções detalhadas de PostgreSQL, migrações e seeds estão em [`backend/SETUP_BACKEND.md`](backend/SETUP_BACKEND.md). No resumo:
+## O que dá para fazer
+
+- Criar conta, entrar, editar o perfil e trocar a foto.
+- Buscar álbuns, artistas, faixas, pessoas e listas. O que ainda não está no banco é importado do MusicBrainz na hora da busca, e as capas vêm do Cover Art Archive ou, quando falta, da Deezer.
+- Dar nota de meia em meia estrela, escrever resenhas, curtir e comentar, favoritar e registrar escutas no diário.
+- Seguir pessoas, ver o que elas avaliaram no início, receber notificações e ver a compatibilidade de gosto com outro perfil.
+- Montar listas públicas ou privadas, reordenar, curtir e seguir listas de outras pessoas.
+- Ver as estatísticas do ano e baixar ou compartilhar uma imagem com o resumo.
+- Receber recomendações a partir das próprias notas e, se quiser, conectar o Spotify para avaliar o que ouviu por lá.
+
+Ficaram de fora: recuperação de senha, confirmação de e-mail, denúncia e bloqueio de usuários e fotos de artistas (o MusicBrainz não tem).
+
+## Rodar no computador
+
+Precisa de Elixir 1.18, PostgreSQL com o usuário `postgres` e senha `postgres` (ou ajuste `backend/config/dev.exs`) e Node.js para os testes de navegador.
 
 ```sh
 cd backend
-mix setup
+mix setup        # dependências, banco, migrações e dados de exemplo
 mix phx.server
 ```
 
-Depois abra `http://localhost:4000`. O próprio Phoenix serve o front-end e a API na mesma origem.
+Abra http://localhost:4000. O Phoenix serve o site e a API na mesma origem. A conta de teste acima também existe localmente, junto com outras quatro (`theo.f`, `bia.n`, `cae.r` e `sol.a`, todas `@jukeboxd.dev` com a mesma senha).
 
-## Estrutura do projeto
-
-- `backend/`: API JSON em Phoenix, banco PostgreSQL/Ecto, migrações, seeds e testes ExUnit.
-- `html/`, `css/`, `js/`, `images/`: arquivos editáveis do front-end.
-- `backend/priv/static/`: cópia servida pelo Phoenix. Sempre que alterar `html/`, `css/`, `js/` ou `images/`, sincronize a partir da raiz:
+Os arquivos que você edita ficam em `html/`, `css/`, `js/` e `images/`. O Phoenix serve uma cópia deles em `backend/priv/static`, então depois de mexer rode na raiz:
 
 ```sh
-# macOS / Linux
-sh scripts/sync-static.sh
-sh scripts/sync-static.sh --check
-
-# Windows (PowerShell)
-powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1
-powershell -ExecutionPolicy Bypass -File scripts/sync-static.ps1 -Check
+sh scripts/sync-static.sh          # no Windows: powershell -File scripts/sync-static.ps1
+sh scripts/sync-static.sh --check  # só confere se a cópia está em dia
 ```
 
-- [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md): resumo das funcionalidades implementadas e próximos passos.
-
-## Testes e verificações
-
-### Testes end-to-end (Playwright)
-
-Os testes de navegador exercitam a interface real a partir de `html/`, `css/` e
-`js/`. As respostas da API são simuladas; não é necessário iniciar Phoenix,
-PostgreSQL ou ter dados cadastrados. Requer Node.js (inclui npm).
-
-No PowerShell, a partir da raiz do repositório:
-
-```powershell
-npm install
-npx playwright install chromium
-npm run test:e2e
-```
-
-O Playwright inicia e encerra automaticamente um servidor local usado pelos
-testes. O resultado final indica quantos cenários passaram ou falharam.
-
-Há também uma suíte que roda contra o back-end de verdade, sem API simulada:
-login com a conta das seeds, busca de um álbum no banco e uma nota que continua
-gravada depois de recarregar a página. Ela precisa do PostgreSQL com o banco
-criado (`cd backend` e `mix ecto.setup`, ver `backend/SETUP_BACKEND.md`); o
-Playwright sobe o Phoenix sozinho:
-
-```powershell
-npm run test:e2e:integracao
-```
-
-### Verificações e testes do back-end
+## Testes
 
 ```sh
 cd backend
-mix format --check-formatted
-mix compile --warnings-as-errors
-mix credo
-mix test
+mix test                  # ExUnit: contextos e rotas da API
+mix credo --strict        # análise estática
+cd ..
+npm install
+npx playwright install chromium
+npm run test:e2e              # telas no navegador, com a API simulada
+npm run test:e2e:integracao   # telas com o Phoenix e o banco de verdade
 ```
 
-A CI (`.github/workflows/ci.yml`) roda as verificações e testes do back-end e as duas suítes Playwright a cada push e pull request.
+Os testes do back-end cobrem cadastro e login, permissões, limite de requisições, notas, resenhas, diário, listas, seguidores, notificações, estatísticas, busca, importação do MusicBrainz, capas da Deezer, recomendações e Spotify. As APIs externas são trocadas por mocks (Mox), então tudo roda sem internet. A suíte de integração precisa do banco criado com `mix setup` e sobe o Phoenix sozinha.
 
-## Conectar o Spotify
+A CI do GitHub roda formatação, compilação sem avisos, Credo, os testes do back-end e as duas suítes do Playwright a cada push e pull request.
 
-Opcional. Com o Spotify conectado, o perfil ganha o botão "Conectar Spotify" e a página inicial mostra a seção "Do seu Spotify" (discos que você ouviu e ainda não avaliou, e discos dos artistas que você mais ouve).
+## Organização do código
 
-- Defina `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` no ambiente do servidor (no Render, em Environment). Sem elas o app funciona normal e o botão não aparece. Nunca coloque os valores no código.
-- No painel do Spotify (developer.spotify.com), as Redirect URIs cadastradas precisam ser exatamente `https://jukeboxd-zumb.onrender.com/api/spotify/callback` e `http://127.0.0.1:4000/api/spotify/callback`.
-- O app está em Development Mode: só até 5 contas conseguem conectar, e cada uma precisa ser cadastrada em User Management no painel.
-- Localmente, abra o site por `http://127.0.0.1:4000` (não por `localhost`), senão o Spotify recusa a volta.
+- `backend/lib/jukeboxd/`: regras de negócio, separadas por assunto (`Accounts`, `Catalog`, `Library`, `Reviews`, `Social`, `Lists`), e os clientes do MusicBrainz, da Deezer e do Spotify.
+- `backend/lib/jukeboxd_web/`: rotas, plugs (sessão, CSRF, login obrigatório, limite de requisições), controllers e `Serializers`, que monta o JSON.
+- `js/api.js` concentra as chamadas à API; `js/main.js` tem o que todas as páginas usam; cada página tem o seu arquivo.
+- `tests/e2e/`: testes do Playwright. `backend/test/`: testes do ExUnit.
 
-Os tokens ficam criptografados no banco e nunca chegam ao navegador.
+## Variáveis de ambiente em produção
 
-## Deploy no Render
+`DATABASE_URL` e `SECRET_KEY_BASE` são obrigatórias. `MUSICBRAINZ_CONTACT` identifica o site nas chamadas ao MusicBrainz. `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` são opcionais; sem elas o botão do Spotify não aparece.
 
-O repositório inclui `backend/Dockerfile` e `render.yaml` configurados para deploy automático no Render:
+Para o Spotify funcionar, as Redirect URIs cadastradas no painel do Spotify precisam ser `https://jukeboxd-zumb.onrender.com/api/spotify/callback` e `http://127.0.0.1:4000/api/spotify/callback`. Localmente, abra o site por `127.0.0.1`, não por `localhost`. Em modo de desenvolvimento, o Spotify só aceita as contas cadastradas no painel, até cinco.
 
-1. Em [render.com](https://render.com), crie um novo **Blueprint** apontando para este repositório.
-2. Ajuste o nome do banco em `fromDatabase` no `render.yaml` se estiver usando outro servidor PostgreSQL na sua conta.
-3. A cada deploy o container executa as migrações, aplica as seeds (somente na primeira execução) e inicia o servidor. Os avatares são gravados no PostgreSQL (`avatars`) porque o disco do container é efêmero.
+## Deploy
+
+O `render.yaml` descreve o serviço no Render, construído pelo `backend/Dockerfile`. Para recriar: em render.com, New > Blueprint e escolha este repositório. A cada deploy o container roda as migrações, carrega os dados de exemplo se o banco estiver vazio e sobe o servidor. Fotos de perfil e capas de lista ficam no PostgreSQL, porque o disco do container não persiste.

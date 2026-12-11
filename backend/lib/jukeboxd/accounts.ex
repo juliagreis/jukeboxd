@@ -3,8 +3,8 @@ defmodule Jukeboxd.Accounts do
 
   import Ecto.Query, warn: false
 
-  alias Jukeboxd.Repo
   alias Jukeboxd.Accounts.User
+  alias Jukeboxd.Repo
 
   def get_user(id) do
     case Ecto.UUID.cast(id) do

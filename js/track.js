@@ -10,7 +10,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const me = Session.user;
     let reviews = initialReviews;
     document.title = `${track.title} no Jukeboxd`;
-    head.innerHTML = `<div class="detail-head__cover"><img src="${escapeHTML(track.album.cover)}" alt="Capa de ${escapeHTML(track.album.title)}"></div><div><p class="detail-head__kind">Faixa ${escapeHTML(track.position || '')}</p><h1>${escapeHTML(track.title)}</h1><p class="detail-head__artist"><a href="album.html?id=${encodeURIComponent(track.albumId)}">${escapeHTML(track.album.title)}</a>, <a href="artist.html?id=${encodeURIComponent(track.album.artistId)}">${escapeHTML(track.album.artist)}</a></p><div class="detail-head__meta"><span class="pill">${escapeHTML(track.length || 'Duração indisponível')}</span><span class="pill">${escapeHTML(track.album.year || '')}</span></div><div class="detail-head__actions">${loggedIn ? '<div class="rate-box"><span class="rate-box__label">Avaliar:</span><span id="track-rating-input"></span><button class="btn btn--ghost btn--sm" id="clear-track-rating" type="button" hidden>Remover nota</button></div><button class="btn btn--ghost" id="favorite-track" type="button"></button><button class="btn btn--primary" id="log-track" type="button">Registrar escuta</button>' : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('track.html?id=' + track.id)}">Entre para avaliar e registrar esta faixa</a>`}</div></div>`;
+    head.innerHTML = `<div class="detail-head__cover"><img src="${escapeHTML(track.album.cover)}" alt="Capa de ${escapeHTML(track.album.title)}">
+    </div>
+    <div>
+      <p class="detail-head__kind">Faixa ${escapeHTML(track.position || '')}</p>
+      <h1>${escapeHTML(track.title)}</h1>
+      <p class="detail-head__artist"><a href="album.html?id=${encodeURIComponent(track.albumId)}">${escapeHTML(track.album.title)}</a>, <a href="artist.html?id=${encodeURIComponent(track.album.artistId)}">${escapeHTML(track.album.artist)}</a></p>
+      <div class="detail-head__meta"><span class="pill">${escapeHTML(track.length || 'Duração indisponível')}</span><span class="pill">${escapeHTML(track.album.year || '')}</span></div>
+      <div class="detail-head__actions">${loggedIn ? `<div class="rate-box"><span class="rate-box__label">Avaliar:</span><span id="track-rating-input"></span>
+        <button class="btn btn--ghost btn--sm" id="clear-track-rating" type="button" hidden>Remover nota</button></div>
+        <button class="btn btn--ghost" id="favorite-track" type="button"></button>
+        <button class="btn btn--primary" id="log-track" type="button">Registrar escuta</button>` : `
+        <a class="btn btn--primary" href="login.html?next=${encodeURIComponent('track.html?id=' + track.id)}">Entre para avaliar e registrar esta faixa</a>`}</div>
+    </div>`;
 
     if (loggedIn) {
       const clearTrack = document.getElementById('clear-track-rating');
@@ -80,60 +92,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function renderReviews() {
-      reviewsEl.innerHTML = reviews.length ? reviews.map(review => {
-        const name = escapeHTML(review.user?.name || 'Usuário');
-        const mine = loggedIn && review.userId === me.id;
-        return `<article class="review" id="review-${escapeHTML(review.id)}" data-review="${escapeHTML(review.id)}"><div class="review__avatar">${userLink(review.user, avatarHTML(review.user, 44))}</div><div><div class="review__head">${userLink(review.user)}${review.rating ? renderStars(Number(review.rating)) : ''}<time datetime="${escapeHTML(review.date)}">${new Date(review.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(review.body)}</p><div class="review__footer">${loggedIn
-          ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review aria-pressed="${Boolean(review.liked)}" aria-label="Curtir resenha de ${name}: ${plural(review.likesCount || 0, 'curtida')}"><span aria-hidden="true">${icon('heart', { filled: review.liked })}</span></button>${likersButtonHTML('review', review.id, review.likesCount)}<button class="btn btn--ghost btn--sm" type="button" data-toggle-comments aria-expanded="false" aria-controls="comments-${escapeHTML(review.id)}"><span>Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</span></button>${mine ? '<button class="btn btn--ghost btn--sm" type="button" data-edit-review>Editar<span class="sr-only"> sua resenha</span></button><button class="btn btn--ghost btn--sm" type="button" data-delete-review>Excluir<span class="sr-only"> sua resenha</span></button>' : ''}`
-          : `${likersButtonHTML('review', review.id, review.likesCount) || `<span>${plural(0, 'curtida')}</span>`}<span>, ${plural(review.commentsCount || 0, 'comentário')}</span>`}</div><div id="comments-${escapeHTML(review.id)}" data-comments-for="${escapeHTML(review.id)}" hidden></div></div></article>`;
-      }).join('') : '<p style="color:var(--text-muted);padding:20px 0">Ainda não há resenhas para esta faixa.</p>';
+      reviewsEl.innerHTML = reviews.length
+        ? reviews.map(review => reviewHTML(review, { loggedIn, mine: loggedIn && review.userId === me.id })).join('')
+        : '<p class="empty-state">Ainda não há resenhas para esta faixa.</p>';
     }
     async function reloadReviews() { reviews = (await Api.trackReviews(track.id)).data; renderReviews(); }
     renderReviews();
 
-    reviewsEl.addEventListener('click', async event => {
-      const article = event.target.closest('[data-review]');
-      if (!article) return;
-      const reviewId = article.dataset.review;
-      const review = reviews.find(item => String(item.id) === reviewId);
-      if (event.target.closest('[data-like-review]')) {
-        const button = event.target.closest('[data-like-review]');
-        const liked = button.getAttribute('aria-pressed') === 'true';
-        button.disabled = true;
-        try {
-          const { data } = liked ? await Api.unlikeReview(reviewId) : await Api.likeReview(reviewId);
-          review.liked = data.liked; review.likesCount = data.likesCount;
-          button.setAttribute('aria-pressed', String(data.liked));
-          button.setAttribute('aria-label', `Curtir resenha de ${review.user?.name || 'Usuário'}: ${plural(data.likesCount, 'curtida')}`);
-          button.firstElementChild.innerHTML = icon('heart', { filled: data.liked });
-          updateLikersButton(button, 'review', reviewId, data.likesCount);
-        } catch (error) { showToast(errorMessage(error), 'error'); }
-        finally { button.disabled = false; }
-      } else if (event.target.closest('[data-toggle-comments]')) {
-        const button = event.target.closest('[data-toggle-comments]');
-        const panel = article.querySelector('[data-comments-for]');
-        const open = button.getAttribute('aria-expanded') !== 'true';
-        button.setAttribute('aria-expanded', String(open));
-        panel.hidden = !open;
-        if (open) await renderComments(panel, reviewId, { loggedIn, onCount: total => { button.querySelector('[data-comment-count]').textContent = total; review.commentsCount = total; } });
-      } else if (event.target.closest('[data-edit-review]')) {
-        const edited = await openDialog({
-          title: 'Editar resenha da faixa',
-          submitLabel: 'Salvar resenha',
-          fields: [{ name: 'body', label: 'Sua resenha', type: 'textarea', value: review.body, required: true, min: 3, max: 5000, rows: 6, requiredMessage: 'Escreva sua resenha.' }],
-          onSubmit: values => Api.updateReview(reviewId, values.body),
-        });
-        if (!edited) return;
-        await reloadReviews();
-        document.querySelector(`#review-${CSS.escape(reviewId)} [data-edit-review]`)?.focus();
-        showToast('Resenha atualizada.');
-      } else if (event.target.closest('[data-delete-review]')) {
-        const done = await confirmDialog({ title: 'Excluir sua resenha desta faixa?', message: 'A resenha e seus comentários deixarão de aparecer. Sua nota continua salva.', confirmLabel: 'Excluir resenha', danger: true, onConfirm: () => Api.deleteReview(reviewId) });
-        if (!done) return;
-        await reloadReviews();
-        heading.focus();
-        showToast('Resenha excluída.');
-      }
+    bindReviewActions(reviewsEl, {
+      getReviews: () => reviews,
+      reload: reloadReviews,
+      loggedIn,
+      editTitle: 'Editar resenha da faixa',
+      deleteTitle: 'Excluir sua resenha desta faixa?',
+      afterDelete: () => heading.focus()
     });
   } catch (error) {
     head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Faixa não encontrada.' : errorMessage(error, 'Não foi possível carregar a faixa.'))}</p><a href="search.html?type=songs">Voltar à busca de faixas</a>`;

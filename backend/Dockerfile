@@ -53,6 +53,9 @@ COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
 COPY priv priv
+# versões .gz dos estáticos, servidas pelo Plug.Static quando o navegador aceita
+RUN find priv/static -type f \( -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.svg' \) \
+  -exec gzip -9 -n -k -f {} \;
 
 COPY lib lib
 

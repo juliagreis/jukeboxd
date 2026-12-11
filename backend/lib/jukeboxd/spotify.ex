@@ -50,36 +50,37 @@ defmodule Jukeboxd.Spotify do
   def get_connection(user_id), do: Repo.get_by(Connection, user_id: user_id)
 
   def connect(user_id, code, redirect_uri) do
-    with {:ok, %{"access_token" => access, "refresh_token" => refresh} = body} <-
-           client().token(
-             grant_type: "authorization_code",
-             code: code,
-             redirect_uri: redirect_uri
-           ) do
-      me =
-        case client().get("/me", access, []) do
-          {:ok, me} -> me
-          _ -> %{}
-        end
+    token =
+      client().token(grant_type: "authorization_code", code: code, redirect_uri: redirect_uri)
 
-      Cachex.del(:jukeboxd_cache, {:spotify, user_id})
-
-      %Connection{user_id: user_id}
-      |> change(%{
-        access_token: access,
-        refresh_token: refresh,
-        expires_at: expires_at(body),
-        spotify_user_id: me["id"],
-        display_name: me["display_name"]
-      })
-      |> Repo.insert(
-        on_conflict: {:replace_all_except, [:id, :user_id, :inserted_at]},
-        conflict_target: :user_id
-      )
-    else
+    case token do
+      {:ok, %{"access_token" => _, "refresh_token" => _} = body} -> save_connection(user_id, body)
       {:ok, _body_without_refresh} -> {:error, :invalid_response}
       error -> error
     end
+  end
+
+  defp save_connection(user_id, %{"access_token" => access, "refresh_token" => refresh} = body) do
+    me =
+      case client().get("/me", access, []) do
+        {:ok, me} -> me
+        _ -> %{}
+      end
+
+    Cachex.del(:jukeboxd_cache, {:spotify, user_id})
+
+    %Connection{user_id: user_id}
+    |> change(%{
+      access_token: access,
+      refresh_token: refresh,
+      expires_at: expires_at(body),
+      spotify_user_id: me["id"],
+      display_name: me["display_name"]
+    })
+    |> Repo.insert(
+      on_conflict: {:replace_all_except, [:id, :user_id, :inserted_at]},
+      conflict_target: :user_id
+    )
   end
 
   def disconnect(user_id) do
@@ -162,15 +163,17 @@ defmodule Jukeboxd.Spotify do
   # Só os dados do Spotify ficam em cache (10 min por usuário); o cruzamento com o catálogo e as
   # notas é refeito a cada pedido, então um disco avaliado some da lista na hora.
   defp spotify_data(conn) do
-    case Cachex.fetch(:jukeboxd_cache, {:spotify, conn.user_id}, fn _ ->
-           case fetch_spotify(conn) do
-             {:ok, data} -> {:commit, data, expire: :timer.minutes(10)}
-             error -> {:ignore, error}
-           end
-         end) do
+    case Cachex.fetch(:jukeboxd_cache, {:spotify, conn.user_id}, fn _ -> cache_entry(conn) end) do
       {status, data} when status in [:ok, :commit] and is_tuple(data) -> {:ok, data}
       {:ignore, error} -> error
       {:error, _} = error -> error
+    end
+  end
+
+  defp cache_entry(conn) do
+    case fetch_spotify(conn) do
+      {:ok, data} -> {:commit, data, expire: :timer.minutes(10)}
+      error -> {:ignore, error}
     end
   end
 

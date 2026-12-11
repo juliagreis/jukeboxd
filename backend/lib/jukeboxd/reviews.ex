@@ -13,8 +13,8 @@ defmodule Jukeboxd.Reviews do
   import Ecto.Query, warn: false
 
   alias Ecto.{Changeset, Multi}
-  alias Jukeboxd.{Catalog, Pagination, Repo, Social}
   alias Jukeboxd.Accounts.User
+  alias Jukeboxd.{Catalog, Pagination, Repo, Social}
   alias Jukeboxd.Catalog.Album
   alias Jukeboxd.Reviews.{Rating, Review, ReviewComment, ReviewLike}
 
@@ -287,13 +287,7 @@ defmodule Jukeboxd.Reviews do
     |> Enum.take(limit)
   end
 
-  def list_track_reviews_by_user(user_id, params \\ %{}, viewer_id \\ nil) do
-    {limit, offset} = Pagination.limit_offset(params, 20)
-    track_reviews_by_user(user_id, viewer_id, limit, offset)
-  end
-
-  # `limit` não é limitado a 100 aqui: a mescla com resenhas de álbum precisa de
-  # `limit + offset` linhas para paginar corretamente além da quinta página.
+  # sem teto de 100: a mescla com as resenhas de álbum precisa de `limit + offset` linhas
   defp track_reviews_by_user(user_id, viewer_id, limit, offset) do
     Repo.all(
       from(r in Review,

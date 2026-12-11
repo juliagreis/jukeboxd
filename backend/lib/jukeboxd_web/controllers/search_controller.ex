@@ -1,15 +1,14 @@
 defmodule JukeboxdWeb.SearchController do
   use JukeboxdWeb, :controller
-  alias Jukeboxd.Catalog
-  alias Jukeboxd.{Accounts, Lists}
+  alias Jukeboxd.{Accounts, Catalog, Lists, Pagination}
   alias JukeboxdWeb.Serializers
 
   action_fallback(JukeboxdWeb.FallbackController)
 
   def index(conn, params) do
     type = params["type"]
-    limit = positive_integer(params["limit"], 30) |> min(100)
-    page = positive_integer(params["page"], 1)
+    limit = Pagination.clamp_limit(params["limit"], 30)
+    page = Pagination.page(params)
     query = params["q"] || ""
     sort = params["sort"] || "relevance"
     paged_params = Map.merge(params, %{"limit" => limit + 1, "page" => page})
@@ -27,8 +26,7 @@ defmodule JukeboxdWeb.SearchController do
       page: page,
       importing: importing,
       hasMore: has_more,
-      nextCursor:
-        if(has_more, do: Jukeboxd.Pagination.encode_cursor(%{"page" => page + 1}), else: nil)
+      nextCursor: if(has_more, do: Pagination.encode_cursor(%{"page" => page + 1}), else: nil)
     })
   end
 
@@ -61,24 +59,12 @@ defmodule JukeboxdWeb.SearchController do
 
   defp fetch_results("lists", conn, _paged_params, query, sort, limit, page) do
     Lists.search_visible(query, conn.assigns.current_user, limit + 1, page, list_sort(sort))
-    |> JukeboxdWeb.ListController.serialize_all()
+    |> Serializers.lists()
   end
 
   defp fetch_results(_type, _conn, paged_params, _query, _sort, _limit, _page) do
     Catalog.search(paged_params).albums |> Enum.map(&Serializers.album/1)
   end
-
-  defp positive_integer(value, _default) when is_integer(value),
-    do: max(1, min(value, 1_000_000))
-
-  defp positive_integer(value, default) when is_binary(value) do
-    case Integer.parse(value) do
-      {number, ""} -> max(1, min(number, 1_000_000))
-      _ -> default
-    end
-  end
-
-  defp positive_integer(_value, default), do: default
 
   defp type_key("albums"), do: :albums
   defp type_key("artists"), do: :artists

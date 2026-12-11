@@ -67,18 +67,15 @@ defmodule JukeboxdWeb.AlbumController do
   @doc "GET /api/albums/:id/friends: quem o visitante segue e deu nota ao álbum (visitante: [])."
   def friends(conn, %{"id" => id}) do
     with {:ok, album} <- Catalog.fetch_album(id) do
-      data =
-        case conn.assigns.current_user do
-          nil ->
-            []
-
-          user ->
-            for %{user: u, rating: rating} <- Social.friends_ratings(user, album.id),
-                do: %{user: Serializers.user(u), rating: rating}
-        end
-
-      json(conn, %{data: data})
+      json(conn, %{data: friends_ratings(conn.assigns.current_user, album)})
     end
+  end
+
+  defp friends_ratings(nil, _album), do: []
+
+  defp friends_ratings(user, album) do
+    for %{user: u, rating: rating} <- Social.friends_ratings(user, album.id),
+        do: %{user: Serializers.user(u), rating: rating}
   end
 
   defp viewer_extras(nil, _album), do: %{}

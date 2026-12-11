@@ -9,11 +9,9 @@ defmodule Jukeboxd.Catalog do
   import Ecto.Query, warn: false
   require Logger
 
-  alias Jukeboxd.Repo
-  alias Jukeboxd.Pagination
-  alias Jukeboxd.Catalog.{Album, Artist, Track}
-  alias Jukeboxd.Catalog.Sync
+  alias Jukeboxd.Catalog.{Album, Artist, Sync, Track}
   alias Jukeboxd.Library.{DiaryEntry, Favorite}
+  alias Jukeboxd.{Pagination, Repo}
   alias Jukeboxd.Reviews.Rating
 
   ## Álbuns
@@ -37,13 +35,10 @@ defmodule Jukeboxd.Catalog do
   end
 
   @doc """
-  Recomendações a partir dos álbuns que a pessoa avaliou bem (4 estrelas ou mais; sem nenhum,
-  3 ou mais; sem notas, o que está no diário). Junta, nesta ordem e sem repetir:
-  1. o que quem também curtiu esses álbuns avaliou bem;
-  2. outros álbuns dos mesmos artistas;
-  3. álbuns dos mesmos gêneros.
-  Completa com os populares. Só álbuns com capa e que a pessoa ainda não avaliou, ouviu ou
-  favoritou. Devolve `[{album, motivo}]`.
+  Recomendações a partir dos álbuns que a pessoa avaliou bem: o que outras pessoas que gostaram
+  deles também curtiram, outros álbuns dos mesmos artistas e álbuns dos mesmos gêneros, nessa
+  ordem; os populares completam. Fica de fora o que ela já avaliou, ouviu ou favoritou.
+  Devolve `[{album, motivo}]`.
   """
   def recommendations(user_id, limit \\ 6) do
     seen = seen_album_ids(user_id)
@@ -81,58 +76,41 @@ defmodule Jukeboxd.Catalog do
     end
   end
 
-  # notas vão de 1 a 10 (meia estrela); 8 = 4 estrelas
+  # notas vão de 1 a 10 (meia estrela): 8 = 4 estrelas. Sem notas altas, vale 3 estrelas;
+  # sem notas, o diário.
   defp liked_albums(user_id) do
     rated = fn min ->
-      Repo.all(
-        from(r in Rating,
-          join: a in Album,
-          on: a.id == r.album_id,
-          join: ar in assoc(a, :artist),
-          where: r.user_id == ^user_id and r.value >= ^min,
-          order_by: [desc: r.value, desc: r.updated_at],
-          limit: 20,
-          select: %{
-            id: a.id,
-            title: a.title,
-            genre: a.genre,
-            artist_id: a.artist_id,
-            artist: ar.name
-          }
-        )
+      from(r in Rating,
+        where: r.user_id == ^user_id and r.value >= ^min,
+        order_by: [desc: r.value, desc: r.updated_at]
       )
     end
 
-    case rated.(8) do
-      [] ->
-        case rated.(6) do
-          [] ->
-            Repo.all(
-              from(d in DiaryEntry,
-                join: a in Album,
-                on: a.id == d.album_id,
-                join: ar in assoc(a, :artist),
-                where: d.user_id == ^user_id,
-                order_by: [desc: d.listened_on],
-                limit: 20,
-                distinct: a.id,
-                select: %{
-                  id: a.id,
-                  title: a.title,
-                  genre: a.genre,
-                  artist_id: a.artist_id,
-                  artist: ar.name
-                }
-              )
-            )
+    listened =
+      from(d in DiaryEntry,
+        where: d.user_id == ^user_id and not is_nil(d.album_id),
+        order_by: [desc: d.listened_on]
+      )
 
-          some ->
-            some
-        end
+    with [] <- liked_summary(rated.(8)),
+         [] <- liked_summary(rated.(6)),
+         do: liked_summary(listened)
+  end
 
-      best ->
-        best
-    end
+  defp liked_summary(query) do
+    query
+    |> join(:inner, [x], a in Album, on: a.id == x.album_id)
+    |> join(:inner, [_x, a], ar in assoc(a, :artist))
+    |> limit(20)
+    |> select([_x, a, ar], %{
+      id: a.id,
+      title: a.title,
+      genre: a.genre,
+      artist_id: a.artist_id,
+      artist: ar.name
+    })
+    |> Repo.all()
+    |> Enum.uniq_by(& &1.id)
   end
 
   defp seen_album_ids(user_id) do
@@ -195,18 +173,22 @@ defmodule Jukeboxd.Catalog do
           select: {r.album_id, type(fragment("(array_agg(?))[1]", r.user_id), Ecto.UUID)}
         )
       )
-      |> then(fn rows ->
-        albums =
-          with_cover()
-          |> where([album: a], a.id in ^Enum.map(rows, &elem(&1, 0)))
-          |> Repo.all()
-          |> Map.new(&{&1.id, &1})
-
-        for {album_id, peer} <- rows, album = albums[album_id] do
-          {album, "Quem curtiu #{titles[peers[peer]]} também curtiu"}
-        end
-      end)
+      |> Enum.map(fn {album_id, peer} -> {album_id, titles[peers[peer]]} end)
+      |> with_reasons()
     end
+  end
+
+  # `[{album_id, título em comum}]` -> `[{álbum, motivo}]`, só os que têm capa
+  defp with_reasons(rows) do
+    albums =
+      with_cover()
+      |> where([album: a], a.id in ^Enum.map(rows, &elem(&1, 0)))
+      |> Repo.all()
+      |> Map.new(&{&1.id, &1})
+
+    for {album_id, title} <- rows,
+        album = albums[album_id],
+        do: {album, "Quem curtiu #{title} também curtiu"}
   end
 
   defp by_artist({taken, limit}, liked) do

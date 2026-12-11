@@ -1,48 +1,31 @@
 defmodule JukeboxdWeb.DiaryController do
   use JukeboxdWeb, :controller
 
-  alias Jukeboxd.{Library, Repo, Reviews}
+  alias Jukeboxd.Library
   alias JukeboxdWeb.Serializers
 
   action_fallback(JukeboxdWeb.FallbackController)
 
-  @doc "POST /api/diary  {albumId, listenedOn?: 'YYYY-MM-DD', note?, rating?: 0.5..5 (só álbum; grava também a nota do álbum)}"
+  @doc "POST /api/diary: escuta de álbum (com `rating` opcional, gravado junto) ou de faixa."
   def create(conn, params) do
     attrs = %{
       "listened_on" => params["listenedOn"] || params["listened_on"],
       "note" => params["note"]
     }
 
-    user = conn.assigns.current_user
-
-    result =
-      cond do
-        params["trackId"] ->
-          Library.log_track_entry(user, params["trackId"], attrs)
-
-        # nota e escuta juntas: se uma falhar, nenhuma fica gravada
-        not is_nil(params["rating"]) ->
-          Repo.transaction(fn ->
-            with {:ok, _} <- Reviews.rate_album(user, params["albumId"], params["rating"]),
-                 {:ok, entry} <- Library.log_entry(user, params["albumId"], attrs) do
-              entry
-            else
-              {:error, reason} -> Repo.rollback(reason)
-            end
-          end)
-
-        true ->
-          Library.log_entry(user, params["albumId"], attrs)
-      end
-
-    with {:ok, entry} <- result do
-      serialized =
-        if params["trackId"],
-          do: Serializers.track_diary_entry(entry),
-          else: Serializers.diary_entry(entry)
-
-      conn |> put_status(:created) |> json(%{data: serialized})
+    with {:ok, data} <- log(conn.assigns.current_user, params, attrs) do
+      conn |> put_status(:created) |> json(%{data: data})
     end
+  end
+
+  defp log(user, %{"trackId" => track_id}, attrs) when not is_nil(track_id) do
+    with {:ok, entry} <- Library.log_track_entry(user, track_id, attrs),
+         do: {:ok, Serializers.track_diary_entry(entry)}
+  end
+
+  defp log(user, params, attrs) do
+    with {:ok, entry} <- Library.log_entry(user, params["albumId"], attrs, params["rating"]),
+         do: {:ok, Serializers.diary_entry(entry)}
   end
 
   @doc "DELETE /api/diary/:id"

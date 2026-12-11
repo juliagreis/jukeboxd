@@ -1,12 +1,12 @@
 /* ==========================================================================
    Jukeboxd: pages.css
-   Layout rules specific to individual pages. Loaded after main.css.
+   Layout de cada página. Carregado depois de main.css.
    ========================================================================== */
 
 .page{ padding: 40px 0 20px; }
 
 /* ==========================================================================
-   HOME
+   Início
    ========================================================================== */
 .hero{
   display: grid;
@@ -95,7 +95,6 @@
 .feed-item__cover{ width: 56px; }
 .feed-item__head{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .88rem; color: var(--text-muted); }
 .feed-item__head strong{ color: var(--text); font-weight: 600; }
-.feed-item__body{ margin-top: 6px; font-size: .92rem; color: var(--text); }
 .feed-item__meta{ margin-top: 10px; display: flex; align-items: center; gap: 14px; font-size: .78rem; color: var(--text-faint); }
 
 .two-col{ display: grid; grid-template-columns: 1.7fr 1fr; gap: 56px; align-items: start; }
@@ -108,7 +107,7 @@
 .mini-list .who span{ display: block; color: var(--text-faint); font-size: .74rem; }
 
 /* ==========================================================================
-   AUTH (login / register)
+   Entrar e criar conta
    ========================================================================== */
 .auth{
   min-height: calc(100vh - 68px);
@@ -147,7 +146,7 @@
 }
 
 /* ==========================================================================
-   SEARCH
+   Busca
    ========================================================================== */
 .search-head{ padding: 34px 0 8px; }
 .search-head h1{ font-size: 2rem; }
@@ -191,7 +190,7 @@
 .chip.is-on{ border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
 
 /* ==========================================================================
-   ALBUM / TRACK DETAIL
+   Álbum e faixa
    ========================================================================== */
 .detail-head{
   display: grid; grid-template-columns: 260px 1fr; gap: 40px;
@@ -235,7 +234,7 @@
 .review-form textarea{ width: 100%; }
 
 /* ==========================================================================
-   PROFILE
+   Perfil
    ========================================================================== */
 .profile-head{
   display: grid; grid-template-columns: auto 1fr auto; gap: 26px; align-items: center;
@@ -260,7 +259,7 @@
 .spotify-recent li a:hover strong{ color: var(--amber); }
 .spotify-foot{ margin-top: 16px; font-size: .8rem; color: var(--text-muted); }
 .spotify-foot button{ text-decoration: underline; color: var(--text-muted); }
-/* home: fileira discreta "Do seu Spotify" */
+/* início: fileira "Avalie suas últimas escutas" (Spotify) */
 .spotify-strip__sub{ font-size: .78rem; color: var(--text-muted); margin-top: 2px; }
 .spotify-strip__row{
   display: flex; gap: 12px; margin-top: 12px; overflow-x: auto; scroll-behavior: smooth;
@@ -371,7 +370,7 @@
 .diary-row .cover{ width: 44px; height: 44px; border-radius: var(--radius-s); }
 
 /* ==========================================================================
-   LISTS
+   Listas
    ========================================================================== */
 .list-toolbar{ display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 30px 0 26px; flex-wrap: wrap; }
 .grid-lists{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
@@ -412,7 +411,7 @@
 }
 
 /* ==========================================================================
-   STATS
+   Estatísticas
    ========================================================================== */
 .stats-head{ padding: 36px 0 6px; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
 .stats-head h1{ font-size: 2rem; }
@@ -441,7 +440,7 @@
 .rank-row .cover{ width: 36px; height: 36px; border-radius: var(--radius-s); }
 
 /* ==========================================================================
-   Responsive
+   Telas menores
    ========================================================================== */
 @media (max-width: 1000px){
   .hero{ grid-template-columns: 1fr; }
@@ -483,7 +482,7 @@
 .last-disc__card h2{ font-size: 1.15rem; }
 .last-disc__card p{ color: var(--text-muted); font-size: .88rem; margin-top: 2px; }
 .last-disc__card .stars{ margin-top: 8px; }
-.mini-list .cover--round{ border-radius: 50%; }
+.cover.cover--round{ border-radius: 50%; }
 .mini-list li > .btn{ margin-left: auto; flex: none; }
 .mini-list .who{ min-width: 0; }
 .feed-item__album{ display: flex; gap: 14px; margin-top: 10px; }
@@ -581,3 +580,30 @@ body.has-dialog{ overflow: hidden; }
 .search-loading__row:nth-child(5) *{ animation-delay: .45s; }
 @keyframes search-pulse{ 50%{ opacity: .45; } }
 @media (prefers-reduced-motion: reduce){ .search-loading__row *{ animation: none; } }
+
+/* Utilitários de espaçamento e títulos usados nas páginas */
+.empty-state{ color: var(--text-muted); padding: 20px 0; }
+.section-gap{ margin-top: 48px; }
+.mt-md{ margin-top: 24px; }
+.mt-sm{ margin-top: 8px; }
+.mb-0{ margin-bottom: 0; }
+.align-start{ align-items: start; }
+.card--pad{ padding: 22px; }
+.card__title{ font-size: 1rem; margin-bottom: 14px; }
+.title-sm{ font-size: 1.1rem; }
+.title-md{ font-size: 1.2rem; }
+.title-lg{ font-size: 2rem; }
+.grid-albums--3{ grid-template-columns: repeat(3, 1fr); }
+.row-between{ display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.stat-grid__empty{ grid-column: 1 / -1; }
+.rank-row__meta{ color: var(--text-muted); font-size: .78rem; }
+.genre-bar{ margin-bottom: 14px; }
+.genre-bar__label{ display: flex; justify-content: space-between; font-size: .85rem; margin-bottom: 6px; }
+.genre-bar__label span:last-child{ color: var(--text-muted); }
+.genre-bar__track{ height: 8px; border-radius: 999px; background: var(--bg-alt); overflow: hidden; }
+.genre-bar__fill{ height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--amber-dim), var(--amber)); }
+.message-card{ padding: 40px; text-align: center; color: var(--text-muted); }
+.muted{ color: var(--text-muted); }
+.hint{ color: var(--text-muted); font-size: .85rem; }
+.link-accent{ color: var(--amber); }
+.fill-link{ display: block; width: 100%; height: 100%; }

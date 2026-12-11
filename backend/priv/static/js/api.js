@@ -1,15 +1,12 @@
 /* ==========================================================================
    Jukeboxd: api.js
-   Camada de comunicação com o back-end Phoenix (API JSON em /api).
-   Carregue ANTES dos scripts de página:  <script src="js/api.js"></script>
-
-   Endereço da API: por padrão http://localhost:4000/api. Para mudar, defina
-   antes deste script:  <script>window.JUKEBOXD_API_BASE = 'https://meu-host/api'</script>
+   Todas as chamadas à API JSON do Phoenix (/api, mesma origem do site).
+   Carregue antes dos scripts de página.
    ========================================================================== */
 (function (global) {
   'use strict';
 
-  const API_BASE = global.JUKEBOXD_API_BASE || '/api';
+  const API_BASE = '/api';
   let csrfToken = null;
 
   /* ---- sessão em memória; o cookie HttpOnly é a fonte de autenticação ---- */
@@ -81,6 +78,8 @@
       this.errors = (payload && payload.errors) || null;
     }
   }
+
+  const userPath = (handle) => '/users/' + encodeURIComponent(handle.replace(/^@/, ''));
 
   /* ---- requisição base --------------------------------------------------- */
   async function request(path, { method = 'GET', body, query } = {}) {
@@ -184,10 +183,8 @@
     suggestions: () => request('/users/suggestions'),
     lists: (params) => request('/lists', { query: params }),
     list: (id) => request('/lists/' + id),
-    userLists: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/lists'),
-    userFollowedLists: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/followed-lists'),
-    followUser: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/follow', { method: 'PUT', body: {} }),
-    unfollowUser: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/follow', { method: 'DELETE' }),
+    followUser: (handle) => request(userPath(handle) + '/follow', { method: 'PUT', body: {} }),
+    unfollowUser: (handle) => request(userPath(handle) + '/follow', { method: 'DELETE' }),
     likeReview: (id) => request('/reviews/' + id + '/like', { method: 'PUT', body: {} }),
     unlikeReview: (id) => request('/reviews/' + id + '/like', { method: 'DELETE' }),
     reviewComments: (id) => request('/reviews/' + id + '/comments'),
@@ -209,7 +206,6 @@
     stats: (year) => request('/me/stats', { query: { year } }),
     statsYears: () => request('/me/stats/years'),
     home: () => request('/home'),
-    spotifySuggestions: () => request('/spotify/suggestions'),
     spotifyRecent: () => request('/spotify/recent'),
     disconnectSpotify: () => request('/spotify', { method: 'DELETE' }),
 
@@ -246,20 +242,16 @@
       request('/diary', { method: 'POST', body: { albumId, listenedOn, note, rating } }),
     logTrackListen: (trackId, listenedOn, note) =>
       request('/diary', { method: 'POST', body: { trackId, listenedOn, note } }),
-    deleteDiaryEntry: (id) => request('/diary/' + id, { method: 'DELETE' }),
 
     // perfis (handle sem o @)
-    user: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, ''))),
-    userPage: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/page'),
-    userRatings: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/ratings', { query: params }),
-    userDiary: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/diary', { query: params }),
-    userReviews: (handle, params) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/reviews', { query: params }),
-    userFavorites: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/favorites'),
-    compatibility: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/compatibility'),
+    user: (handle) => request(userPath(handle)),
+    userPage: (handle) => request(userPath(handle) + '/page'),
+    userRatings: (handle, params) => request(userPath(handle) + '/ratings', { query: params }),
+    userDiary: (handle, params) => request(userPath(handle) + '/diary', { query: params }),
+    userReviews: (handle, params) => request(userPath(handle) + '/reviews', { query: params }),
+    compatibility: (handle) => request(userPath(handle) + '/compatibility'),
     notifications: () => request('/notifications'),
     markNotificationsRead: () => request('/notifications/read', { method: 'POST', body: {} }),
-    userFollowers: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/followers'),
-    userFollowing: (handle) => request('/users/' + encodeURIComponent(handle.replace(/^@/, '')) + '/following'),
 
     health: () => request('/health'),
   };

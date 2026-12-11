@@ -1,7 +1,7 @@
 defmodule JukeboxdWeb.ListFollowTest do
   use JukeboxdWeb.ConnCase, async: true
-  alias Jukeboxd.Catalog.{Album, Artist}
   alias Jukeboxd.{Accounts, Repo}
+  alias Jukeboxd.Catalog.{Album, Artist}
 
   defp user!(handle) do
     {:ok, u} =

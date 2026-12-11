@@ -49,8 +49,8 @@ defmodule JukeboxdWeb.SocialTest do
     assert Phoenix.ConnTest.build_conn() |> get("/api/users/ninguem.aqui") |> json_response(404)
   end
 
-  alias Jukeboxd.Catalog.{Album, Artist}
   alias Jukeboxd.{Accounts, Repo, Reviews, Social}
+  alias Jukeboxd.Catalog.{Album, Artist}
 
   defp user!(handle) do
     {:ok, u} =

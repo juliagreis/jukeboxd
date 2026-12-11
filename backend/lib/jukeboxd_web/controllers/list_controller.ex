@@ -1,40 +1,42 @@
 defmodule JukeboxdWeb.ListController do
   use JukeboxdWeb, :controller
 
-  alias Jukeboxd.{Accounts, Lists}
-  alias JukeboxdWeb.{AvatarStorage, Serializers}
+  alias Jukeboxd.{Accounts, Images, Lists}
+  alias JukeboxdWeb.Serializers
 
   action_fallback(JukeboxdWeb.FallbackController)
 
   @doc "GET /api/lists?filter=all|mine|popular"
   def index(conn, params) do
     lists = Lists.list_visible(conn.assigns.current_user, params)
-    json(conn, %{data: serialize_all(lists)})
+    json(conn, %{data: Serializers.lists(lists)})
   end
 
   @doc "GET /api/users/:handle/lists"
   def by_user(conn, %{"handle" => handle}) do
     case Accounts.get_user_by_handle(handle) do
-      %{} = owner -> json(conn, by_user_data(owner, conn.assigns.current_user))
-      nil -> {:error, :not_found}
+      %{} = owner ->
+        json(conn, %{
+          data: Serializers.lists(Lists.list_for_user(owner.id, conn.assigns.current_user))
+        })
+
+      nil ->
+        {:error, :not_found}
     end
   end
-
-  @doc false
-  def by_user_data(owner, viewer),
-    do: %{data: owner.id |> Lists.list_for_user(viewer) |> serialize_all()}
 
   @doc "GET /api/users/:handle/followed-lists: listas que a pessoa segue (só as visíveis para quem pede)"
   def followed_by_user(conn, %{"handle" => handle}) do
     case Accounts.get_user_by_handle(handle) do
-      %{} = user -> json(conn, followed_data(user, conn.assigns.current_user))
-      nil -> {:error, :not_found}
+      %{} = user ->
+        json(conn, %{
+          data: Serializers.lists(Lists.followed_by(user.id, conn.assigns.current_user))
+        })
+
+      nil ->
+        {:error, :not_found}
     end
   end
-
-  @doc false
-  def followed_data(user, viewer),
-    do: %{data: user.id |> Lists.followed_by(viewer) |> serialize_all()}
 
   @doc "GET /api/lists/:id: detalhe com os itens ordenados"
   def show(conn, %{"id" => id}) do
@@ -56,7 +58,7 @@ defmodule JukeboxdWeb.ListController do
       json(conn, %{
         data:
           [list]
-          |> serialize_all()
+          |> Serializers.lists()
           |> hd()
           |> Map.put(:user, Serializers.user(owner))
           |> Map.put(:items, items)
@@ -68,7 +70,7 @@ defmodule JukeboxdWeb.ListController do
 
   def create(conn, params) do
     with {:ok, list} <- Lists.create(conn.assigns.current_user, normalize_params(params)) do
-      conn |> put_status(:created) |> json(%{data: serialize(list)})
+      conn |> put_status(:created) |> json(%{data: Serializers.list(list)})
     end
   end
 
@@ -77,7 +79,7 @@ defmodule JukeboxdWeb.ListController do
 
     with {:ok, list} <- Lists.fetch(id, user),
          {:ok, list} <- Lists.update(list, user, normalize_params(params)) do
-      json(conn, %{data: serialize(list)})
+      json(conn, %{data: Serializers.list(list)})
     end
   end
 
@@ -96,7 +98,7 @@ defmodule JukeboxdWeb.ListController do
 
     with {:ok, list} <- Lists.fetch(id, user),
          :ok <- ensure_owner(list, user),
-         {:ok, url} <- AvatarStorage.store(upload) do
+         {:ok, url} <- Images.store(upload) do
       replace_cover(conn, list, user, url)
     end
   end
@@ -122,11 +124,11 @@ defmodule JukeboxdWeb.ListController do
   defp replace_cover(conn, list, user, url) do
     case Lists.set_cover(list, user, url) do
       {:ok, updated} ->
-        AvatarStorage.delete_old(list.cover_url)
-        json(conn, %{data: serialize(updated)})
+        Images.delete(list.cover_url)
+        json(conn, %{data: Serializers.list(updated)})
 
       {:error, reason} ->
-        AvatarStorage.delete_old(url)
+        Images.delete(url)
         {:error, reason}
     end
   end
@@ -181,24 +183,4 @@ defmodule JukeboxdWeb.ListController do
   end
 
   defp normalize_params(params), do: params
-
-  @doc "Serializa listas com `covers` (até 4 capas de álbum) para o mosaico quando não há capa própria."
-  def serialize_all(lists) do
-    covers = lists |> Enum.map(& &1.id) |> Lists.preview_covers()
-    Enum.map(lists, &(&1 |> serialize() |> Map.put(:covers, Map.get(covers, &1.id, []))))
-  end
-
-  defp serialize(list),
-    do: %{
-      id: list.id,
-      title: list.title,
-      description: list.description,
-      isPublic: list.is_public,
-      kind: list.kind,
-      ranked: list.ranked,
-      cover: list.cover_url,
-      likesCount: list.likes_count,
-      itemsCount: list.items_count,
-      userId: list.user_id
-    }
 end

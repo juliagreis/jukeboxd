@@ -1,7 +1,7 @@
 /* ==========================================================================
    Jukeboxd: main.css
-   Design tokens + base elements + shared components (nav, buttons, forms,
-   cards, footer). Page-specific layout lives in css/pages.css.
+   Variáveis de design, elementos base e componentes comuns (navegação, botões,
+   formulários, cartões, rodapé). O layout de cada página fica em css/pages.css.
    ========================================================================== */
 
 /* O atributo hidden precisa vencer o display de .btn, .nav__avatar etc. */
@@ -78,28 +78,13 @@ p{ margin: 0; }
   padding: 0 28px;
 }
 
-.visually-hidden, .sr-only{ /* o JS usa .sr-only; as páginas, .visually-hidden */
+.sr-only{
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
 }
 
 /* --------------------------------------------------------------------------
-   Vinyl mark: the recurring visual motif, used as logo glyph & decoration
-   -------------------------------------------------------------------------- */
-.vinyl{
-  --size: 26px;
-  width: var(--size); height: var(--size);
-  border-radius: 50%;
-  flex-shrink: 0;
-  background:
-    radial-gradient(circle at center, var(--bg) 0 14%, transparent 15%),
-    repeating-radial-gradient(circle at center, var(--amber-dim) 0 1px, transparent 1px 4px),
-    radial-gradient(circle at center, #3a2e17 0 60%, #241d10 100%);
-  box-shadow: inset 0 0 0 1px rgba(0,0,0,.4);
-}
-
-/* --------------------------------------------------------------------------
-   Top navigation
+   Navegação
    -------------------------------------------------------------------------- */
 .site-header{
   position: sticky; top: 0; z-index: 50;
@@ -114,7 +99,6 @@ p{ margin: 0; }
 .nav__brand{
   display: flex; align-items: center; gap: 10px;
   font-family: var(--font-display);
-  font-weight: 700;
   letter-spacing: -0.02em;
   font-weight: 600;
   font-size: 1.35rem;
@@ -185,7 +169,7 @@ p{ margin: 0; }
 }
 
 /* --------------------------------------------------------------------------
-   Buttons
+   Botões
    -------------------------------------------------------------------------- */
 .btn{
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -208,7 +192,7 @@ p{ margin: 0; }
 .btn--sm{ padding: 6px 12px; font-size: .8rem; }
 
 /* --------------------------------------------------------------------------
-   Forms
+   Formulários
    -------------------------------------------------------------------------- */
 .field{ display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
 .field label{ font-size: .82rem; color: var(--text-muted); }
@@ -230,7 +214,7 @@ p{ margin: 0; }
 .field__error{ font-size: .78rem; color: var(--coral); min-height: 1em; }
 
 /* --------------------------------------------------------------------------
-   Cards
+   Cartões
    -------------------------------------------------------------------------- */
 .card{
   background: var(--surface);
@@ -248,7 +232,7 @@ p{ margin: 0; }
 }
 .cover img{ width: 100%; height: 100%; object-fit: cover; }
 
-/* rating stars */
+/* estrelas de nota */
 .stars{ display: inline-flex; gap: 2px; color: var(--amber); }
 .stars svg{ width: 14px; height: 14px; }
 .rating-input{ display: inline-flex; gap: 4px; }
@@ -262,7 +246,7 @@ p{ margin: 0; }
 .rating-input button.is-on .star-fill{ opacity: 1; }
 .rating-input button.is-half .star-fill{ opacity: 1; clip-path: inset(0 50% 0 0); }
 
-/* pill / tag */
+/* etiqueta */
 .pill{
   display: inline-flex; align-items: center; gap: 6px;
   padding: 4px 11px; border-radius: 999px;
@@ -272,7 +256,7 @@ p{ margin: 0; }
 }
 .pill--accent{ color: var(--amber); border-color: var(--amber-soft); background: var(--amber-soft); }
 
-/* section heading pattern used across pages */
+/* título de seção usado nas páginas */
 .section-head{
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 16px; margin-bottom: 18px;
@@ -282,7 +266,7 @@ p{ margin: 0; }
 .section-head a:hover{ color: var(--amber); }
 
 /* --------------------------------------------------------------------------
-   Footer
+   Rodapé
    -------------------------------------------------------------------------- */
 .site-footer{
   border-top: 1px solid var(--border-soft);
@@ -298,7 +282,7 @@ p{ margin: 0; }
 .site-footer a:hover{ color: var(--text-muted); }
 
 /* --------------------------------------------------------------------------
-   Toast (lightweight feedback, used by js/main.js)
+   Toast (aviso rápido, usado por js/main.js)
    -------------------------------------------------------------------------- */
 .toast{
   position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px);
@@ -310,7 +294,7 @@ p{ margin: 0; }
 }
 .toast.is-visible{ opacity: 1; transform: translate(-50%, 0); }
 
-/* skip link */
+/* link para pular ao conteúdo */
 .skip-link{
   position: absolute; left: 12px; top: -60px;
   background: var(--amber); color: #1a1204; padding: 10px 16px; border-radius: var(--radius-s);

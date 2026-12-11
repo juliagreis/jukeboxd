@@ -1,7 +1,7 @@
 defmodule JukeboxdWeb.NotificationsTest do
   use JukeboxdWeb.ConnCase, async: true
-  alias Jukeboxd.Catalog.{Album, Artist}
   alias Jukeboxd.{Accounts, Repo, Reviews}
+  alias Jukeboxd.Catalog.{Album, Artist}
 
   defp user!(handle) do
     {:ok, u} =

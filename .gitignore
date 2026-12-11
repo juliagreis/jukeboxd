@@ -1,7 +1,8 @@
-# User-uploaded avatar files are runtime data, not application source.
+# gerados: uploads antigos em disco e as versões .gz, feitas no build do Docker
 /backend/priv/static/uploads/avatars/
+/backend/priv/static/**/*.gz
 
-# Elixir build artifacts
+# build do Elixir e do Node
 /backend/_build/
 /backend/deps/
 /backend/.elixir_ls/

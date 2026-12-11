@@ -2,8 +2,8 @@ defmodule Jukeboxd.Catalog.Sync do
   @moduledoc "Importa release-groups do MusicBrainz e grava um cache normalizado local."
   import Ecto.Query, warn: false
 
-  alias Jukeboxd.Repo
   alias Jukeboxd.Catalog.{Album, AlbumGenre, Artist, Genre, Track}
+  alias Jukeboxd.Repo
 
   @doc "Lookup completo (traz gêneros e faixas) e marca `synced_at`."
   def sync_release_group(mbid) do
