@@ -1,4 +1,4 @@
-defmodule JukeboxdWeb.AuditSliceTest do
+defmodule JukeboxdWeb.DiaryFeedSearchTest do
   use JukeboxdWeb.ConnCase, async: true
 
   alias Jukeboxd.Catalog.{Album, Artist}
@@ -19,7 +19,7 @@ defmodule JukeboxdWeb.AuditSliceTest do
   defp album!(artist, attrs),
     do: Repo.insert!(struct(%Album{artist_id: artist.id, title: "Disco"}, attrs))
 
-  describe "diário com nota (5b)" do
+  describe "diário com nota" do
     test "grava a escuta e a nota do álbum", %{conn: conn, artist: artist} do
       album = album!(artist, [])
       body = %{"albumId" => album.id, "rating" => 4.5}
@@ -41,7 +41,7 @@ defmodule JukeboxdWeb.AuditSliceTest do
     end
   end
 
-  describe "feed para visitante (7)" do
+  describe "feed para visitante" do
     test "devolve atividade pública geral sem login", %{conn: conn, artist: artist} do
       album = album!(artist, [])
 
@@ -76,7 +76,7 @@ defmodule JukeboxdWeb.AuditSliceTest do
     end
   end
 
-  describe "busca de álbuns (8)" do
+  describe "busca de álbuns" do
     test "ordem padrão: mais avaliados primeiro, depois título; title explícito mantém", %{
       conn: conn,
       artist: artist
@@ -118,7 +118,7 @@ defmodule JukeboxdWeb.AuditSliceTest do
     end
   end
 
-  describe "lançamentos da home (9)" do
+  describe "lançamentos da home" do
     test "sem capa e duplicados de título+artista ficam de fora", %{conn: conn, artist: artist} do
       album!(artist, title: "Com Capa", cover_url: "https://x/a.jpg", release_year: 2025)
       album!(artist, title: "Sem Capa", cover_url: nil, release_year: 2025)

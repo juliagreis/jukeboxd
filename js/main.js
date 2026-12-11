@@ -314,7 +314,9 @@ function listCoverHTML(list) {
 
 /** Cartão de lista (página Listas e perfil). */
 function listCardHTML(l) {
-  return `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers">${listCoverHTML(l)}</div><div class="list-card__title">${escapeHTML(l.title)}</div><div class="list-card__meta"><span>${plural(l.itemsCount, 'álbum', 'álbuns')}</span><span>${icon('heart')} ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`;
+  return `<a class="card list-card" href="list-detail.html?id=${encodeURIComponent(l.id)}"><div class="list-card__covers">${listCoverHTML(l)}</div>
+  <div class="list-card__title">${escapeHTML(l.title)}</div>
+  <div class="list-card__meta"><span>${plural(l.itemsCount, 'álbum', 'álbuns')}</span><span>${icon('heart')} ${Number(l.likesCount || 0)}<span class="sr-only"> curtidas</span></span></div></a>`;
 }
 
 /** Cria uma lista pelo diálogo padrão e abre a página dela (usado em Listas e no perfil). */
@@ -337,7 +339,13 @@ async function openNewListDialog() {
 function loginGateHTML(next, message) {
   const back = encodeURIComponent(next);
   const blocks = '<span></span>'.repeat(6);
-  return `<div class="login-gate"><div class="login-gate__preview" aria-hidden="true">${blocks}</div><div class="login-gate__card"><p>${escapeHTML(message)}</p><div class="login-gate__actions"><a class="btn btn--ghost" href="login.html?next=${back}">${icon('lock')} Entrar</a><a class="btn btn--primary" href="register.html?next=${back}">Criar conta</a></div></div></div>`;
+  return `<div class="login-gate">
+    <div class="login-gate__preview" aria-hidden="true">${blocks}</div>
+    <div class="login-gate__card">
+      <p>${escapeHTML(message)}</p>
+      <div class="login-gate__actions"><a class="btn btn--ghost" href="login.html?next=${back}">${icon('lock')} Entrar</a><a class="btn btn--primary" href="register.html?next=${back}">Criar conta</a></div>
+    </div>
+  </div>`;
 }
 
 /* Desfoca o conteúdo real da página (menos o que casar com `keep`) e põe o convite por cima. */
@@ -357,10 +365,7 @@ function albumTileHTML(album) {
   const safeId = encodeURIComponent(String(album.id)).replace(/'/g, '%27');
   const fallback = 'images/cover-placeholder.svg';
   return `
-  <a class="album-tile" href="${album.href ? escapeHTML(album.href) : `album.html?id=${safeId}`}">
-    <div class="cover"><img src="${escapeHTML(encodeURI(thumbCover(album.cover) || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" width="500" height="500" loading="lazy" decoding="async"></div>
-    <div class="album-tile__title">${escapeHTML(album.title)}</div>
-    <div class="album-tile__artist">${escapeHTML(album.artist)}</div>
+  <a class="album-tile" href="${album.href ? escapeHTML(album.href) : `album.html?id=${safeId}`}"><div class="cover"><img src="${escapeHTML(encodeURI(thumbCover(album.cover) || fallback))}" alt="Capa do álbum ${escapeHTML(album.title)}" width="500" height="500" loading="lazy" decoding="async"></div><div class="album-tile__title">${escapeHTML(album.title)}</div><div class="album-tile__artist">${escapeHTML(album.artist)}</div>
     ${album.recommendationReason ? `<div class="album-tile__reason">${escapeHTML(album.recommendationReason)}</div>` : ''}
   </a>`;
 }
@@ -478,7 +483,8 @@ function openDialog({ title, description = '', fields = [], submitLabel = 'Salva
       const hint = f.hint ? `<span class="field__hint" id="${id}-hint">${escapeHTML(f.hint)}</span>` : '';
       const described = f.hint ? ` aria-describedby="${id}-hint"` : '';
       const common = `id="${id}" name="${escapeHTML(f.name)}"${f.required ? ' aria-required="true"' : ''}${described}`;
-      if (f.type === 'checkbox') return `<div class="field field--check"><label for="${id}"><input type="checkbox" id="${id}" name="${escapeHTML(f.name)}"${f.value ? ' checked' : ''}${described}> <span>${escapeHTML(f.label)}</span></label>${hint}<span class="field__error" id="${id}-error"></span></div>`;
+      if (f.type === 'checkbox') return `<div class="field field--check"><label for="${id}"><input type="checkbox" id="${id}" name="${escapeHTML(f.name)}"${f.value ? ' checked' : ''}${described}> <span>${escapeHTML(f.label)}</span></label>${hint}<span class="field__error" id="${id}-error"></span>
+      </div>`;
       let control;
       if (f.type === 'textarea') control = `<textarea ${common} rows="${f.rows || 4}"${f.max ? ` maxlength="${f.max}"` : ''}${f.placeholder ? ` placeholder="${escapeHTML(f.placeholder)}"` : ''}>${escapeHTML(f.value || '')}</textarea>`;
       else if (f.type === 'select') control = `<select ${common}>${(f.options || []).map(([v, l]) => `<option value="${escapeHTML(v)}"${String(v) === String(f.value) ? ' selected' : ''}>${escapeHTML(l)}</option>`).join('')}</select>`;
@@ -486,8 +492,7 @@ function openDialog({ title, description = '', fields = [], submitLabel = 'Salva
       return `<div class="field"><label for="${id}">${escapeHTML(f.label)}${f.required ? ' <span aria-hidden="true">*</span>' : ''}</label>${control}${hint}<span class="field__error" id="${id}-error"></span></div>`;
     }).join('');
 
-    overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-title"${description ? ` aria-describedby="${uid}-desc"` : ''} tabindex="-1">
-      <form novalidate>
+    overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="${uid}-title"${description ? ` aria-describedby="${uid}-desc"` : ''} tabindex="-1"><form novalidate>
         <h2 id="${uid}-title">${escapeHTML(title)}</h2>
         ${description ? `<p class="dialog__desc" id="${uid}-desc">${escapeHTML(description)}</p>` : ''}
         <p class="form-error" data-form-error role="alert" hidden></p>
@@ -632,7 +637,8 @@ async function renderComments(panel, reviewId, { loggedIn = false, onCount = () 
 
   const uid = `c${reviewId}`;
   const item = c => `<li>${userLink(c.user, avatarHTML(c.user, 24))} ${userLink(c.user)} <time datetime="${escapeHTML(c.date || '')}">${c.date ? new Date(c.date).toLocaleDateString('pt-BR') : ''}</time><p>${escapeHTML(c.body)}</p></li>`;
-  panel.innerHTML = `<ul class="comments__list" aria-label="Comentários">${comments.map(item).join('')}</ul><p class="comments__empty" ${comments.length ? 'hidden' : ''}>Sem comentários ainda.</p>${loggedIn ? `<form class="comments__form" novalidate><div class="field"><label for="${uid}-body">Novo comentário</label><textarea id="${uid}-body" name="body" rows="2" maxlength="1000" aria-required="true"></textarea><span class="field__error" id="${uid}-body-error"></span></div><button class="btn btn--primary btn--sm" type="submit">Comentar</button></form>` : '<p class="comments__hint"><a href="login.html">Entre</a> para comentar.</p>'}`;
+  panel.innerHTML = `<ul class="comments__list" aria-label="Comentários">${comments.map(item).join('')}</ul>
+  <p class="comments__empty" ${comments.length ? 'hidden' : ''}>Sem comentários ainda.</p>${loggedIn ? `<form class="comments__form" novalidate><div class="field"><label for="${uid}-body">Novo comentário</label><textarea id="${uid}-body" name="body" rows="2" maxlength="1000" aria-required="true"></textarea><span class="field__error" id="${uid}-body-error"></span></div><button class="btn btn--primary btn--sm" type="submit">Comentar</button></form>` : '<p class="comments__hint"><a href="login.html">Entre</a> para comentar.</p>'}`;
   const list = panel.querySelector('.comments__list');
   const empty = panel.querySelector('.comments__empty');
   panel.querySelector('form')?.addEventListener('submit', async event => {
@@ -661,7 +667,10 @@ async function renderComments(panel, reviewId, { loggedIn = false, onCount = () 
 function setupBell() {
   const wrap = document.querySelector('[data-bell]');
   if (!wrap) return;
-  wrap.innerHTML = `<button class="bell__btn" type="button" aria-label="Notificações" aria-haspopup="true" aria-expanded="false">${icon('bell')}<span class="bell__badge" hidden></span></button><div class="bell__panel" hidden><div class="bell__head"><strong>Notificações</strong><button class="btn btn--ghost btn--sm" type="button" data-read-all>Marcar todas como lidas</button></div><ul class="bell__list"></ul></div>`;
+  wrap.innerHTML = `<button class="bell__btn" type="button" aria-label="Notificações" aria-haspopup="true" aria-expanded="false">${icon('bell')}<span class="bell__badge" hidden></span></button><div class="bell__panel" hidden>
+    <div class="bell__head"><strong>Notificações</strong><button class="btn btn--ghost btn--sm" type="button" data-read-all>Marcar todas como lidas</button></div>
+    <ul class="bell__list"></ul>
+  </div>`;
   const btn = wrap.querySelector('.bell__btn');
   const badge = wrap.querySelector('.bell__badge');
   const panel = wrap.querySelector('.bell__panel');
@@ -724,7 +733,19 @@ async function openPeopleDialog(title, loader, { opener = document.activeElement
   let error = null;
   try { people = (await loader()).data || []; } catch (e) { error = e; }
   dialog.onclose = () => opener?.focus?.();
-  dialog.innerHTML = `<h2>${escapeHTML(title)}</h2>${error ? `<p role="alert">${escapeHTML(errorMessage(error))}</p>` : (people.length ? `<ul>${people.map((person, i) => `<li>${avatarHTML(person, 36)}<a class="people-dialog__who" href="profile.html?handle=${encodeURIComponent(person.handle.replace(/^@/, ''))}"><strong>${escapeHTML(person.name)}</strong><span>${escapeHTML(person.handle)}</span></a>${me && person.id !== me.id ? `<button class="btn btn--sm ${person.following ? 'btn--ghost' : 'btn--primary'}" type="button" data-i="${i}" aria-pressed="${Boolean(person.following)}">${person.following ? 'Seguindo' : 'Seguir'}</button>` : ''}</li>`).join('')}</ul>` : '<p>Ninguém por aqui ainda.</p>')}<button class="btn btn--ghost" type="button" data-close>Fechar</button>`;
+  const personHTML = (person, i) => `<li>
+    ${avatarHTML(person, 36)}
+    <a class="people-dialog__who" href="profile.html?handle=${encodeURIComponent(person.handle.replace(/^@/, ''))}">
+      <strong>${escapeHTML(person.name)}</strong><span>${escapeHTML(person.handle)}</span>
+    </a>
+    ${me && person.id !== me.id
+      ? `<button class="btn btn--sm ${person.following ? 'btn--ghost' : 'btn--primary'}" type="button" data-i="${i}" aria-pressed="${Boolean(person.following)}">${person.following ? 'Seguindo' : 'Seguir'}</button>`
+      : ''}
+  </li>`;
+  const content = error
+    ? `<p role="alert">${escapeHTML(errorMessage(error))}</p>`
+    : people.length ? `<ul>${people.map(personHTML).join('')}</ul>` : '<p>Ninguém por aqui ainda.</p>';
+  dialog.innerHTML = `<h2>${escapeHTML(title)}</h2>${content}<button class="btn btn--ghost" type="button" data-close>Fechar</button>`;
   dialog.onclick = async event => {
     if (event.target === dialog || event.target.closest('[data-close]')) return dialog.close();
     const btn = event.target.closest('button[data-i]');
@@ -763,3 +784,98 @@ document.addEventListener('click', event => {
   const { likers: kind, id } = button.dataset;
   openPeopleDialog('Curtidas', () => (kind === 'list' ? Api.listLikes(id) : Api.reviewLikes(id)), { opener: button });
 });
+
+/* ==========================================================================
+   Resenhas de álbum e de faixa: o mesmo cartão e as mesmas ações nas duas páginas
+   ========================================================================== */
+function reviewHTML(review, { loggedIn, mine }) {
+  const id = escapeHTML(review.id);
+  const name = escapeHTML(review.user?.name || 'Usuário');
+  const ownerActions = mine
+    ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-review>Editar<span class="sr-only"> sua resenha</span></button>
+       <button class="btn btn--ghost btn--sm" type="button" data-delete-review>Excluir<span class="sr-only"> sua resenha</span></button>`
+    : '';
+  const footer = loggedIn
+    ? `<button class="btn btn--ghost btn--sm" type="button" data-like-review aria-pressed="${Boolean(review.liked)}"
+         aria-label="Curtir resenha de ${name}: ${plural(review.likesCount || 0, 'curtida')}">
+         <span aria-hidden="true">${icon('heart', { filled: review.liked })}</span>
+       </button>
+       ${likersButtonHTML('review', review.id, review.likesCount)}
+       <button class="btn btn--ghost btn--sm" type="button" data-toggle-comments aria-expanded="false" aria-controls="comments-${id}">
+         <span>Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</span>
+       </button>
+       ${ownerActions}`
+    : `${likersButtonHTML('review', review.id, review.likesCount) || `<span>${plural(0, 'curtida')}</span>`}
+       <span>, ${plural(review.commentsCount || 0, 'comentário')}</span>`;
+
+  return `<article class="review" id="review-${id}" data-review="${id}">
+    <div class="review__avatar">${userLink(review.user, avatarHTML(review.user, 44))}</div>
+    <div>
+      <div class="review__head">
+        ${userLink(review.user)}
+        ${review.rating ? renderStars(Number(review.rating)) : ''}
+        <time datetime="${escapeHTML(review.date)}">${new Date(review.date).toLocaleDateString('pt-BR')}</time>
+      </div>
+      <p class="review__body">${escapeHTML(review.body)}</p>
+      <div class="review__footer">${footer}</div>
+      <div id="comments-${id}" data-comments-for="${id}" hidden></div>
+    </div>
+  </article>`;
+}
+
+// Curtir, comentários, editar e excluir. `getReviews` devolve a lista atual; `reload` busca de novo.
+function bindReviewActions(listEl, { getReviews, reload, loggedIn, editTitle, deleteTitle, afterDelete }) {
+  listEl.addEventListener('click', async event => {
+    const article = event.target.closest('[data-review]');
+    if (!article) return;
+    const reviewId = article.dataset.review;
+    const review = getReviews().find(item => String(item.id) === reviewId);
+    const likeButton = event.target.closest('[data-like-review]');
+    const commentsButton = event.target.closest('[data-toggle-comments]');
+
+    if (likeButton) {
+      const liked = likeButton.getAttribute('aria-pressed') === 'true';
+      likeButton.disabled = true;
+      try {
+        const { data } = liked ? await Api.unlikeReview(reviewId) : await Api.likeReview(reviewId);
+        review.liked = data.liked;
+        review.likesCount = data.likesCount;
+        likeButton.setAttribute('aria-pressed', String(data.liked));
+        likeButton.setAttribute('aria-label', `Curtir resenha de ${review.user?.name || 'Usuário'}: ${plural(data.likesCount, 'curtida')}`);
+        likeButton.firstElementChild.innerHTML = icon('heart', { filled: data.liked });
+        updateLikersButton(likeButton, 'review', reviewId, data.likesCount);
+      } catch (error) { showToast(errorMessage(error), 'error'); }
+      finally { likeButton.disabled = false; }
+    } else if (commentsButton) {
+      const panel = article.querySelector('[data-comments-for]');
+      const open = commentsButton.getAttribute('aria-expanded') !== 'true';
+      commentsButton.setAttribute('aria-expanded', String(open));
+      panel.hidden = !open;
+      const onCount = total => { commentsButton.querySelector('[data-comment-count]').textContent = total; review.commentsCount = total; };
+      if (open) await renderComments(panel, reviewId, { loggedIn, onCount });
+    } else if (event.target.closest('[data-edit-review]')) {
+      const edited = await openDialog({
+        title: editTitle,
+        submitLabel: 'Salvar resenha',
+        fields: [{ name: 'body', label: 'Sua resenha', type: 'textarea', value: review.body, required: true, min: 3, max: 5000, rows: 6, requiredMessage: 'Escreva sua resenha.' }],
+        onSubmit: values => Api.updateReview(reviewId, values.body),
+      });
+      if (!edited) return;
+      await reload();
+      document.querySelector(`#review-${CSS.escape(reviewId)} [data-edit-review]`)?.focus();
+      showToast('Resenha atualizada.');
+    } else if (event.target.closest('[data-delete-review]')) {
+      const done = await confirmDialog({
+        title: deleteTitle,
+        message: 'A resenha e seus comentários deixarão de aparecer. Sua nota continua salva.',
+        confirmLabel: 'Excluir resenha',
+        danger: true,
+        onConfirm: () => Api.deleteReview(reviewId)
+      });
+      if (!done) return;
+      await reload();
+      afterDelete();
+      showToast('Resenha excluída.');
+    }
+  });
+}

@@ -1,11 +1,11 @@
 defmodule JukeboxdWeb.AvatarController do
   use JukeboxdWeb, :controller
 
-  alias JukeboxdWeb.AvatarStorage
+  alias Jukeboxd.Images
 
   @doc "GET /uploads/avatars/:file: cada envio gera um nome novo, então o cache pode ser longo."
   def show(conn, %{"file" => file}) do
-    case AvatarStorage.fetch(file) do
+    case Images.fetch(file) do
       {content_type, data} ->
         conn
         |> put_resp_content_type(content_type, nil)

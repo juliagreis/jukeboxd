@@ -31,17 +31,4 @@ defmodule Jukeboxd.Parallel do
   catch
     :exit, _ -> default
   end
-
-  @doc "Cache curto para seções públicas iguais para todos; `ttl` 0 (testes) desliga."
-  def cached(key, fun) do
-    ttl = Application.get_env(:jukeboxd, :public_cache_ttl, :timer.seconds(60))
-
-    if ttl == 0 do
-      fun.()
-    else
-      case Cachex.fetch(:jukeboxd_cache, key, fn _ -> {:commit, fun.(), expire: ttl} end) do
-        {_status, value} -> value
-      end
-    end
-  end
 end

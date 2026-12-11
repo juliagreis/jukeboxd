@@ -46,12 +46,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.title = `${user.name} no Jukeboxd`;
     const counts = user.counts || {};
     const followersTotal = counts.followers ?? rows(followers).length;
+    const followingTotal = counts.following ?? rows(following).length;
 
     head.innerHTML = `<div class="profile-head__avatar" id="profile-avatar" role="img" aria-label="Foto de perfil de ${escapeHTML(user.name)}">${avatarHTML(user, 104)}</div>
-      <div><h1>${escapeHTML(user.name)}</h1><p class="profile-head__handle">${escapeHTML(user.handle)}, no Jukeboxd desde ${escapeHTML(user.joined || '')}</p>${user.bio ? `<p class="profile-head__bio">${escapeHTML(user.bio)}</p>` : ''}
-        <ul class="profile-head__stats" aria-label="Resumo do perfil"><li id="ratings-stat"><strong>…</strong> avaliações</li><li>${countHTML(counts.diary ?? rows(diary).length, 'escuta')}</li><li>${countHTML(rows(lists).length, 'lista')}</li><li><button class="stat-btn" type="button" id="open-followers" data-count="${followersTotal}">${countHTML(followersTotal, 'seguidor', 'seguidores')}</button></li><li><button class="stat-btn" type="button" id="open-following" data-count="${counts.following ?? rows(following).length}">${countHTML(counts.following ?? rows(following).length, 'seguindo', 'seguindo')}</button></li></ul></div>
+    <div>
+      <h1>${escapeHTML(user.name)}</h1>
+      <p class="profile-head__handle">${escapeHTML(user.handle)}, no Jukeboxd desde ${escapeHTML(user.joined || '')}</p>${user.bio ? `<p class="profile-head__bio">${escapeHTML(user.bio)}</p>` : ''}
+        <ul class="profile-head__stats" aria-label="Resumo do perfil">
+          <li id="ratings-stat"><strong>…</strong> avaliações</li>
+          <li>${countHTML(counts.diary ?? rows(diary).length, 'escuta')}</li>
+          <li>${countHTML(rows(lists).length, 'lista')}</li>
+          <li><button class="stat-btn" type="button" id="open-followers" data-count="${followersTotal}">${countHTML(followersTotal, 'seguidor', 'seguidores')}</button></li>
+          <li><button class="stat-btn" type="button" id="open-following" data-count="${followingTotal}">${countHTML(followingTotal, 'seguindo', 'seguindo')}</button></li>
+        </ul>
+      </div>
       <div class="profile-head__actions">${isMe
-        ? '<button class="btn btn--ghost" id="edit-profile" type="button">Editar perfil</button> <button class="btn btn--ghost" id="avatar-btn" type="button">Trocar avatar</button><input id="avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Escolher imagem de avatar"> <a class="btn btn--ghost" href="stats.html">Ver estatísticas</a> <a class="btn btn--ghost btn--sm" id="spotify-connect" href="/api/spotify/connect" hidden>Conectar Spotify</a><p class="field__error" id="avatar-error" role="alert"></p><p class="field__hint" id="avatar-hint" hidden>PNG, JPEG ou WebP, até 2 MB.</p>'
+        ? `
+          <button class="btn btn--ghost" id="edit-profile" type="button">Editar perfil</button>
+          <button class="btn btn--ghost" id="avatar-btn" type="button">Trocar avatar</button>
+          <input id="avatar-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Escolher imagem de avatar">
+          <a class="btn btn--ghost" href="stats.html">Ver estatísticas</a>
+          <a class="btn btn--ghost btn--sm" id="spotify-connect" href="/api/spotify/connect" hidden>Conectar Spotify</a>
+          <p class="field__error" id="avatar-error" role="alert"></p>
+          <p class="field__hint" id="avatar-hint" hidden>PNG, JPEG ou WebP, até 2 MB.</p>`
         : me ? `<button class="btn ${user.following ? 'btn--ghost' : 'btn--primary'}" id="follow-btn" type="button" aria-pressed="${Boolean(user.following)}">${user.following ? 'Seguindo' : 'Seguir'}</button>`
           : `<a class="btn btn--primary" href="login.html?next=${encodeURIComponent('profile.html?handle=' + user.handle.replace(/^@/, ''))}">Entrar para seguir</a>`}</div>`;
 
@@ -62,10 +79,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const scAlbum = showcase.album;
     const scCover = scAlbum?.cover || 'images/cover-placeholder.svg';
     const scSleeve = scAlbum
-      ? `<a href="album.html?id=${encodeURIComponent(scAlbum.id)}" title="${escapeHTML(scAlbum.title)}" style="display:block;width:100%;height:100%"><img src="${escapeHTML(scCover)}" alt="${escapeHTML('Capa de ' + scAlbum.title)}"></a>`
+      ? `<a href="album.html?id=${encodeURIComponent(scAlbum.id)}" title="${escapeHTML(scAlbum.title)}" class="fill-link"><img src="${escapeHTML(scCover)}" alt="${escapeHTML('Capa de ' + scAlbum.title)}"></a>`
       : `<img src="images/cover-placeholder.svg" alt="Sem álbum em destaque">`;
     const scInfo = scAlbum
-      ? `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><div class="profile-showcase__title"><a href="album.html?id=${encodeURIComponent(scAlbum.id)}">${escapeHTML(scAlbum.title)}</a></div><p class="profile-showcase__artist">${artistLink(scAlbum.artist, scAlbum.artistId)}${scAlbum.year ? `, ${escapeHTML(scAlbum.year)}` : ''}</p>`
+      ? `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><div class="profile-showcase__title"><a href="album.html?id=${encodeURIComponent(scAlbum.id)}">${escapeHTML(scAlbum.title)}</a>
+      </div>
+      <p class="profile-showcase__artist">${artistLink(scAlbum.artist, scAlbum.artistId)}${scAlbum.year ? `, ${escapeHTML(scAlbum.year)}` : ''}</p>`
       : `<span class="profile-showcase__tag">${escapeHTML(showcase.label)}</span><p class="profile-showcase__empty">Nenhum álbum nesta categoria ainda.</p>`;
     showcaseEl.innerHTML = `<div class="hero__disc profile-showcase__disc"><div class="disc"><div class="disc-label">${escapeHTML(showcase.label)}</div></div><div class="hero__sleeve">${scSleeve}</div></div><div class="profile-showcase__info">${scInfo}</div>`;
 
@@ -101,7 +120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const renderDiary = d => {
       const href = d.trackId ? `track.html?id=${encodeURIComponent(d.trackId)}` : `album.html?id=${encodeURIComponent(d.albumId)}`;
-      return `<a class="diary-row" href="${href}"><time datetime="${escapeHTML(d.date)}">${new Date(`${d.date}T12:00:00`).toLocaleDateString('pt-BR')}</time><span class="cover"><img src="${escapeHTML(d.album.cover)}" alt=""></span><span>${escapeHTML(d.track?.title || d.album.title)} <span style="color:var(--text-muted)">de ${escapeHTML(d.album.artist)}${d.track ? `, ${escapeHTML(d.album.title)}` : ''}</span></span>${d.rating ? renderStars(Number(d.rating)) : ''}</a>`;
+      return `<a class="diary-row" href="${href}"><time datetime="${escapeHTML(d.date)}">${new Date(`${d.date}T12:00:00`).toLocaleDateString('pt-BR')}</time><span class="cover"><img src="${escapeHTML(d.album.cover)}" alt=""></span><span>${escapeHTML(d.track?.title || d.album.title)} <span class="muted">de ${escapeHTML(d.album.artist)}${d.track ? `, ${escapeHTML(d.album.title)}` : ''}</span></span>${d.rating ? renderStars(Number(d.rating)) : ''}</a>`;
     };
     fillPanel('diary-panel', diary, 'Nenhuma escuta registrada.', 'diário', renderDiary, page => Api.userDiary(handle, { page }));
     const renderReview = r => {
@@ -109,7 +128,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const title = isTrack ? r.track.title : r.album.title;
       const href = isTrack ? `track.html?id=${encodeURIComponent(r.trackId)}` : `album.html?id=${encodeURIComponent(r.albumId)}`;
       const cover = (r.album || r.track?.album)?.cover;
-      return `<article class="review review--card">${cover ? `<a class="review__cover" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escapeHTML(cover)}" alt="" loading="lazy"></a>` : ''}<div><div class="review__head"><strong>${escapeHTML(title)}</strong><span class="pill">${isTrack ? 'Faixa' : 'Álbum'}</span>${r.rating ? renderStars(Number(r.rating)) : ''}<time datetime="${escapeHTML(r.date)}">${new Date(r.date).toLocaleDateString('pt-BR')}</time></div><p class="review__body">${escapeHTML(r.body)}</p><a href="${href}">Ver ${isTrack ? 'faixa' : 'álbum'}<span class="sr-only"> ${escapeHTML(title)}</span></a></div></article>`;
+      return `<article class="review review--card">${cover ? `<a class="review__cover" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escapeHTML(cover)}" alt="" loading="lazy"></a>` : ''}
+        <div>
+          <div class="review__head"><strong>${escapeHTML(title)}</strong><span class="pill">${isTrack ? 'Faixa' : 'Álbum'}</span>${r.rating ? renderStars(Number(r.rating)) : ''}<time datetime="${escapeHTML(r.date)}">${new Date(r.date).toLocaleDateString('pt-BR')}</time></div>
+          <p class="review__body">${escapeHTML(r.body)}</p><a href="${href}">Ver ${isTrack ? 'faixa' : 'álbum'}<span class="sr-only"> ${escapeHTML(title)}</span></a>
+        </div>
+      </article>`;
     };
     fillPanel('reviews-panel', reviews, 'Nenhuma resenha publicada.', 'resenhas', renderReview, page => Api.userReviews(handle, { page }));
     fillPanel('favorites-panel', favorites, 'Nenhum álbum favoritado.', 'favoritos', albumTileHTML);
@@ -211,7 +235,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     }, { rerender: false });
   } catch (error) {
-    head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Perfil não encontrado.' : errorMessage(error, 'Não foi possível carregar o perfil.'))}</p><p><a href="index.html">Voltar ao início</a>${error.status === 404 ? '' : ' <button class="btn btn--ghost btn--sm" type="button" onclick="location.reload()">Tentar novamente</button>'}</p>`;
+    head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Perfil não encontrado.' : errorMessage(error, 'Não foi possível carregar o perfil.'))}</p>
+    <p><a href="index.html">Voltar ao início</a>${error.status === 404 ? '' : ' <button class="btn btn--ghost btn--sm" type="button" onclick="location.reload()">Tentar novamente</button>'}</p>`;
   }
 
   function fillPanel(id, result, emptyText, label, render, loadPage) {
@@ -317,8 +342,7 @@ async function loadSpotifyPanel(status) {
   } catch (error) {
     body = `<p class="empty-state">${escapeHTML(errorMessage(error))}</p>`;
   }
-  panel.innerHTML = `<h2 class="spotify-recent__title">Álbuns ouvidos recentemente</h2>${body}
-    <p class="spotify-foot">Conectado${status.displayName ? ` como ${escapeHTML(status.displayName)}` : ''}. <button class="stat-btn" type="button" id="spotify-disconnect">Desconectar</button></p>`;
+  panel.innerHTML = `<h2 class="spotify-recent__title">Álbuns ouvidos recentemente</h2>${body}<p class="spotify-foot">Conectado${status.displayName ? ` como ${escapeHTML(status.displayName)}` : ''}. <button class="stat-btn" type="button" id="spotify-disconnect">Desconectar</button></p>`;
   document.getElementById('spotify-disconnect').addEventListener('click', async ({ currentTarget: button }) => {
     button.disabled = true;
     try {

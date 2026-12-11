@@ -4,8 +4,8 @@ defmodule Jukeboxd.Lists do
   import Ecto.Query
 
   alias Ecto.Changeset
-  alias Jukeboxd.{Catalog, Repo, Social}
   alias Jukeboxd.Accounts.User
+  alias Jukeboxd.{Catalog, Repo, Social}
   alias Jukeboxd.Lists.{List, ListFollow, ListItem, ListLike}
 
   # O índice único (list_id, position) é checado linha a linha, então a

@@ -25,9 +25,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function renderHead() {
       const coverBlock = list.cover || isOwner
-        ? `<div class="list-detail-head__cover"><div class="list-detail-head__art">${listCoverHTML(list)}</div>${isOwner ? `<div class="list-detail-head__cover-actions"><input type="file" id="list-cover-upload" accept="image/png,image/jpeg,image/webp" hidden><button class="btn btn--ghost btn--sm" id="change-cover" type="button">Trocar capa</button>${list.cover ? '<button class="btn btn--ghost btn--sm" id="remove-cover" type="button">Remover capa</button>' : ''}</div>` : ''}</div>`
+        ? `<div class="list-detail-head__cover">
+          <div class="list-detail-head__art">${listCoverHTML(list)}</div>${isOwner ? `<div class="list-detail-head__cover-actions">
+            <input type="file" id="list-cover-upload" accept="image/png,image/jpeg,image/webp" hidden>
+            <button class="btn btn--ghost btn--sm" id="change-cover" type="button">Trocar capa</button>${list.cover ? `
+            <button class="btn btn--ghost btn--sm" id="remove-cover" type="button">Remover capa</button>` : ''}</div>` : ''}
+        </div>`
         : '';
-      head.innerHTML = `${coverBlock}<div class="list-detail-head__text"><p class="list-detail-head__eyebrow">Lista com <span id="items-count">${plural(list.items.length, 'álbum', 'álbuns')}</span></p><h1>${escapeHTML(list.title)}</h1>${list.description ? `<p>${escapeHTML(list.description)}</p>` : ''}<div class="list-detail-head__by">${avatarHTML(owner, 28)}<span>por <a href="profile.html?handle=${encodeURIComponent((owner.handle || '').replace(/^@/, ''))}" style="color:var(--amber)">${escapeHTML(owner.name || 'Usuário')}</a></span><button class="btn btn--ghost btn--sm" id="like-btn" type="button"></button>${user && !isOwner ? '<button class="btn btn--ghost btn--sm" id="follow-list" type="button"></button>' : ''}${isOwner ? '<button class="btn btn--ghost btn--sm" id="edit-list" type="button">Editar nome e descrição</button><button class="btn btn--danger btn--sm" id="delete-list" type="button">Excluir lista</button>' : ''}</div></div>`;
+      head.innerHTML = `${coverBlock}<div class="list-detail-head__text">
+        <p class="list-detail-head__eyebrow">Lista com <span id="items-count">${plural(list.items.length, 'álbum', 'álbuns')}</span></p>
+        <h1>${escapeHTML(list.title)}</h1>${list.description ? `<p>${escapeHTML(list.description)}</p>` : ''}
+        <div class="list-detail-head__by">${avatarHTML(owner, 28)}<span>por <a href="profile.html?handle=${encodeURIComponent((owner.handle || '').replace(/^@/, ''))}" class="link-accent">${escapeHTML(owner.name || 'Usuário')}</a></span>
+          <button class="btn btn--ghost btn--sm" id="like-btn" type="button"></button>${user && !isOwner ? `
+          <button class="btn btn--ghost btn--sm" id="follow-list" type="button"></button>` : ''}${isOwner ? `
+          <button class="btn btn--ghost btn--sm" id="edit-list" type="button">Editar nome e descrição</button>
+          <button class="btn btn--danger btn--sm" id="delete-list" type="button">Excluir lista</button>` : ''}</div>
+      </div>`;
       paintLike();
       paintFollow();
       bindHead();
@@ -108,7 +121,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     function renderItems(focusSelector) {
       document.getElementById('items-count').textContent = plural(list.items.length, 'álbum', 'álbuns');
       grid.innerHTML = list.items.length
-        ? list.items.map((item, i) => `<div class="list-grid__item"><span class="list-grid__rank" aria-hidden="true">${i + 1}</span>${albumTileHTML(item.album)}${item.note ? `<p class="list-grid__note">${escapeHTML(item.note)}</p>` : ''}${isOwner ? `<div class="list-grid__actions" role="group" aria-label="Ações para ${escapeHTML(item.album.title)}"><button class="btn btn--ghost btn--sm" type="button" data-move="up" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para cima" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="btn btn--ghost btn--sm" type="button" data-move="down" data-index="${i}" aria-label="Mover ${escapeHTML(item.album.title)} para baixo" ${i === list.items.length - 1 ? 'disabled' : ''}>${icon('down')}</button><button class="btn btn--ghost btn--sm" type="button" data-remove-item="${escapeHTML(item.id)}" aria-label="Remover ${escapeHTML(item.album.title)} da lista">Remover</button></div>` : ''}</div>`).join('')
+        ? list.items.map((item, i) => `<div class="list-grid__item">
+            <span class="list-grid__rank" aria-hidden="true">${i + 1}</span>
+            ${albumTileHTML(item.album)}
+            ${item.note ? `<p class="list-grid__note">${escapeHTML(item.note)}</p>` : ''}
+            ${isOwner ? itemActionsHTML(item, i, list.items.length) : ''}
+          </div>`).join('')
         : `<p>Esta lista ainda não tem álbuns.${isOwner ? ' Abra a página de um álbum e use “Adicionar a uma lista”.' : ''}</p>`;
       // Foca o primeiro seletor habilitado (ex.: o botão do item movido; se ele chegou ao fim, o botão oposto).
       const selectors = [].concat(focusSelector || []);
@@ -159,3 +177,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     head.innerHTML = `<p role="alert">${escapeHTML(error.status === 404 ? 'Lista não encontrada ou privada.' : errorMessage(error, 'Não foi possível carregar a lista.'))}</p><p><a href="lists.html">Voltar às listas</a></p>`;
   }
 });
+
+function itemActionsHTML(item, index, total) {
+  const title = escapeHTML(item.album.title);
+  return `<div class="list-grid__actions" role="group" aria-label="Ações para ${title}">
+    <button class="btn btn--ghost btn--sm" type="button" data-move="up" data-index="${index}" aria-label="Mover ${title} para cima" ${index === 0 ? 'disabled' : ''}>${icon('up')}</button>
+    <button class="btn btn--ghost btn--sm" type="button" data-move="down" data-index="${index}" aria-label="Mover ${title} para baixo" ${index === total - 1 ? 'disabled' : ''}>${icon('down')}</button>
+    <button class="btn btn--ghost btn--sm" type="button" data-remove-item="${escapeHTML(item.id)}" aria-label="Remover ${title} da lista">Remover</button>
+  </div>`;
+}

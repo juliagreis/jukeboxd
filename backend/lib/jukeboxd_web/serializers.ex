@@ -7,6 +7,7 @@ defmodule JukeboxdWeb.Serializers do
 
   alias Jukeboxd.Accounts.User
   alias Jukeboxd.Catalog.{Album, Artist, Track}
+  alias Jukeboxd.{Lists, Social}
 
   def user(%User{} = u) do
     %{
@@ -147,5 +148,55 @@ defmodule JukeboxdWeb.Serializers do
     seconds = div(milliseconds, 1000)
     secs = seconds |> rem(60) |> Integer.to_string() |> String.pad_leading(2, "0")
     "#{div(seconds, 60)}:#{secs}"
+  end
+
+  @doc "Listas com `covers` (até 4 capas de álbum), para o mosaico quando não há capa própria."
+  def lists(lists) do
+    covers = lists |> Enum.map(& &1.id) |> Lists.preview_covers()
+    Enum.map(lists, &(&1 |> list() |> Map.put(:covers, Map.get(covers, &1.id, []))))
+  end
+
+  def list(list),
+    do: %{
+      id: list.id,
+      title: list.title,
+      description: list.description,
+      isPublic: list.is_public,
+      kind: list.kind,
+      ranked: list.ranked,
+      cover: list.cover_url,
+      likesCount: list.likes_count,
+      itemsCount: list.items_count,
+      userId: list.user_id
+    }
+
+  @doc "Pessoas com `following`: se quem está vendo segue cada uma."
+  def people(viewer, users) do
+    followed = Social.followed_ids(viewer, Enum.map(users, & &1.id))
+    Enum.map(users, &Map.put(user(&1), :following, &1.id in followed))
+  end
+
+  def compatibility(result), do: %{result | shared: Enum.map(result.shared, &album/1)}
+
+  def feed_item(%{activity: a, metadata: metadata, review: review}) do
+    item = %{
+      id: a.id,
+      actor: user(a.actor),
+      verb: a.verb,
+      targetType: a.target_type,
+      targetId: a.target_id,
+      metadata: metadata,
+      insertedAt: a.inserted_at
+    }
+
+    if review,
+      do:
+        Map.put(item, :review, %{
+          id: a.target_id,
+          likesCount: review.likes_count,
+          commentsCount: review.comments_count,
+          liked: review.liked
+        }),
+      else: item
   end
 end

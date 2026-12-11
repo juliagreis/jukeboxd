@@ -7,8 +7,7 @@ defmodule Jukeboxd.Pagination do
 
   def limit_offset(params, default_limit \\ 24) do
     limit = clamp_limit(params["limit"], default_limit)
-    page = params |> Map.get("page") |> to_int(1) |> max(1)
-    {limit, (page - 1) * limit}
+    {limit, (page(params) - 1) * limit}
   end
 
   def cursor_limit_offset(params, default_limit \\ 24) do
@@ -20,8 +19,7 @@ defmodule Jukeboxd.Pagination do
           off
 
         _ ->
-          page = params |> Map.get("page") |> to_int(1) |> max(1)
-          (page - 1) * limit
+          (page(params) - 1) * limit
       end
 
     {limit, offset}
@@ -50,6 +48,9 @@ defmodule Jukeboxd.Pagination do
   end
 
   def decode_cursor(_), do: :error
+
+  @doc "Página pedida em `params[\"page\"]`, 1 se ausente ou inválida."
+  def page(params), do: params |> Map.get("page") |> to_int(1) |> max(1)
 
   def clamp_limit(raw, default_limit \\ 24) do
     raw |> to_int(default_limit) |> max(1) |> min(@max_limit)

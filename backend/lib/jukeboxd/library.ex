@@ -4,8 +4,8 @@ defmodule Jukeboxd.Library do
   import Ecto.Query, warn: false
 
   alias Ecto.Multi
-  alias Jukeboxd.{Catalog, Repo, Social}
   alias Jukeboxd.Accounts.User
+  alias Jukeboxd.{Catalog, Repo, Reviews, Social}
   alias Jukeboxd.Catalog.{Album, Artist}
   alias Jukeboxd.Library.{DiaryEntry, Favorite}
   alias Jukeboxd.Reviews.{Rating, Review}
@@ -107,8 +107,26 @@ defmodule Jukeboxd.Library do
 
   ## Diário de escuta
 
-  @doc "Registra uma escuta. O mesmo álbum pode ser registrado várias vezes (reescuta)."
-  def log_entry(%User{} = user, album_id, attrs) do
+  @doc """
+  Registra uma escuta. O mesmo álbum pode ser registrado várias vezes (reescuta). Com `rating`,
+  grava também a nota do álbum, na mesma transação: se uma falhar, nenhuma fica.
+  """
+  def log_entry(user, album_id, attrs, rating \\ nil)
+
+  def log_entry(%User{} = user, album_id, attrs, nil), do: insert_entry(user, album_id, attrs)
+
+  def log_entry(%User{} = user, album_id, attrs, rating) do
+    Repo.transaction(fn ->
+      with {:ok, _} <- Reviews.rate_album(user, album_id, rating),
+           {:ok, entry} <- insert_entry(user, album_id, attrs) do
+        entry
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  defp insert_entry(user, album_id, attrs) do
     with {:ok, album} <- Catalog.fetch_album(album_id) do
       changeset = DiaryEntry.changeset(%DiaryEntry{user_id: user.id, album_id: album.id}, attrs)
 
@@ -441,11 +459,10 @@ defmodule Jukeboxd.Library do
     "most_listened" => "mais ouvido"
   }
 
-  @doc "Retorna `{rotulo, album | nil}` do disco em destaque no perfil conforme o modo escolhido."
+  @doc "Disco em destaque no perfil: `{modo, rótulo, album | nil}`; modo inválido vira \"latest_rated\"."
   def showcase_album(user_id, mode) do
-    normalized = if Map.has_key?(@showcase_labels, mode), do: mode, else: "latest_rated"
-    label = Map.fetch!(@showcase_labels, normalized)
-    {label, fetch_showcase_album(user_id, normalized)}
+    mode = if Map.has_key?(@showcase_labels, mode), do: mode, else: "latest_rated"
+    {mode, @showcase_labels[mode], fetch_showcase_album(user_id, mode)}
   end
 
   defp fetch_showcase_album(user_id, "latest_rated") do

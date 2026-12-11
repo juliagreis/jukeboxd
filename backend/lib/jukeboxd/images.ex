@@ -1,7 +1,7 @@
-defmodule JukeboxdWeb.AvatarStorage do
+defmodule Jukeboxd.Images do
   @moduledoc """
-  Guarda avatares na tabela `avatars` (o disco de hospedagens como o Render não persiste).
-  A URL pública continua `/uploads/avatars/<uuid>.<ext>`, servida por `AvatarController`.
+  Fotos de perfil e capas de lista, guardadas na tabela `avatars` porque o disco do Render
+  não persiste entre deploys. A URL pública é `/uploads/avatars/<uuid>.<ext>`.
   """
 
   import Ecto.Query
@@ -11,7 +11,8 @@ defmodule JukeboxdWeb.AvatarStorage do
   @upload_prefix "/uploads/avatars/"
   @content_types %{"jpg" => "image/jpeg", "png" => "image/png", "webp" => "image/webp"}
 
-  def store(%Plug.Upload{path: path}) do
+  @doc "Recebe um upload (`%{path: caminho}`) e devolve `{:ok, url}`."
+  def store(%{path: path}) when is_binary(path) do
     with {:ok, %{size: size}} when size <= @max_bytes <- File.stat(path),
          {:ok, contents} <- File.read(path),
          {:ok, extension} <- image_extension(contents) do
@@ -49,14 +50,14 @@ defmodule JukeboxdWeb.AvatarStorage do
     end
   end
 
-  def delete_old(@upload_prefix <> filename) do
+  def delete(@upload_prefix <> filename) do
     with {:ok, id} <- id_from(filename),
          do: Repo.delete_all(from(a in "avatars", where: a.id == ^id))
 
     :ok
   end
 
-  def delete_old(_), do: :ok
+  def delete(_), do: :ok
 
   defp id_from(filename), do: filename |> Path.rootname() |> Ecto.UUID.dump()
 

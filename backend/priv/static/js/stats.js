@@ -52,7 +52,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (has) createRecapImage(s, monthNames).then(blob => { if (id === requestId) setRecap(blob); }).catch(() => setRecap(null, 'Não foi possível gerar a imagem.'));
       else setRecap(null, `Sem notas nem escutas em ${Number(year)} para montar a imagem.`);
 
-      grid.innerHTML = `${has ? '' : `<p class="empty-state" style="grid-column:1/-1">Você ainda não registrou escutas nem avaliações em ${Number(year)}. Registre escutas nas páginas de álbum e faixa para ver sua retrospectiva.</p>`}<div class="card stat-card"><div class="stat-card__value">${Number(s.listens || 0).toLocaleString('pt-BR')}</div><div class="stat-card__label">${Number(s.listens) === 1 ? 'escuta registrada' : 'escutas registradas'}</div></div><div class="card stat-card"><div class="stat-card__value">${Number(s.albums || 0)}</div><div class="stat-card__label">${Number(s.albums) === 1 ? 'álbum diferente' : 'álbuns diferentes'}</div></div><div class="card stat-card"><div class="stat-card__value">${Number(s.artists || 0)}</div><div class="stat-card__label">${Number(s.artists) === 1 ? 'artista diferente' : 'artistas diferentes'}</div></div><div class="card stat-card"><div class="stat-card__value">${Number(s.averageRating || 0).toFixed(1).replace('.', ',')}</div><div class="stat-card__label">nota média no ano</div></div>`;
+      const empty = `<p class="empty-state stat-grid__empty">Você ainda não registrou escutas nem avaliações em ${Number(year)}. Registre escutas nas páginas de álbum e faixa para ver sua retrospectiva.</p>`;
+      grid.innerHTML = (has ? '' : empty) + [
+        statCard(Number(s.listens || 0).toLocaleString('pt-BR'), Number(s.listens) === 1 ? 'escuta registrada' : 'escutas registradas'),
+        statCard(Number(s.albums || 0), Number(s.albums) === 1 ? 'álbum diferente' : 'álbuns diferentes'),
+        statCard(Number(s.artists || 0), Number(s.artists) === 1 ? 'artista diferente' : 'artistas diferentes'),
+        statCard(Number(s.averageRating || 0).toFixed(1).replace('.', ','), 'nota média no ano')
+      ].join('');
 
       const monthly = s.listensByMonth || [];
       const max = Math.max(...monthly.map(m => Number(m.count || 0)), 1);
@@ -60,10 +66,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       bars.setAttribute('role', 'img');
       bars.setAttribute('aria-label', has ? `Escutas por mês em ${year}: ${monthly.map(m => `${monthNames[m.month - 1]} ${m.count}`).join(', ')}.` : `Nenhuma escuta registrada em ${year}.`);
       bars.innerHTML = monthly.map(m => `<div class="bar" style="height:${(Number(m.count || 0) / max) * 100}%" title="${monthNames[m.month - 1]}: ${Number(m.count || 0)}"><span>${monthNames[m.month - 1]}</span></div>`).join('');
-      document.getElementById('genre-bars').innerHTML = (s.topGenres || []).map(g => `<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:6px"><span>${escapeHTML(g.name)}</span><span style="color:var(--text-muted)">${Number(g.pct || 0)}%</span></div><div aria-hidden="true" style="height:8px;border-radius:999px;background:var(--bg-alt);overflow:hidden"><div style="height:100%;width:${Math.max(0, Math.min(100, Number(g.pct || 0)))}%;background:linear-gradient(90deg,var(--amber-dim),var(--amber));border-radius:999px"></div></div></div>`).join('') || emptyNote(`Sem dados de gênero em ${year}.`);
-      document.getElementById('top-albums').innerHTML = (s.topAlbums || []).map((a, i) => `<a class="rank-row" href="album.html?id=${encodeURIComponent(a.id)}"><span class="rank">${i + 1}</span><span class="cover"><img src="${escapeHTML(a.cover || '')}" alt=""></span><span>${escapeHTML(a.title)}<br><span style="color:var(--text-muted);font-size:.78rem">${escapeHTML(a.artist)}, ${plural(a.listens, 'escuta')}</span></span></a>`).join('') || emptyNote(`Sem escutas registradas em ${year}.`);
-      document.getElementById('top-artists').innerHTML = (s.topArtists || []).map((a, i) => `<a class="rank-row" href="search.html?q=${encodeURIComponent(a.name)}&type=artists"><span class="rank">${i + 1}</span><span class="cover" style="border-radius:50%"><img src="${escapeHTML(a.image || '')}" alt=""></span><span>${escapeHTML(a.name)}<br><span style="color:var(--text-muted);font-size:.78rem">${plural(a.albums, 'álbum', 'álbuns')}, ${plural(a.listens, 'escuta')}</span></span></a>`).join('') || emptyNote(`Sem artistas em ${year}.`);
-      document.getElementById('top-rated').innerHTML = (s.topRated || []).map((a, i) => `<a class="rank-row" href="album.html?id=${encodeURIComponent(a.id)}"><span class="rank">${i + 1}</span><span class="cover"><img src="${escapeHTML(a.cover || '')}" alt=""></span><span>${escapeHTML(a.title)}<br>${renderStars(Number(a.rating || 0))}</span></a>`).join('') || emptyNote(`Você ainda não avaliou álbuns em ${year}.`);
+
+      document.getElementById('genre-bars').innerHTML = (s.topGenres || []).map(genreBar).join('') || emptyNote(`Sem dados de gênero em ${year}.`);
+      document.getElementById('top-albums').innerHTML = (s.topAlbums || []).map((a, i) =>
+        rankRow(i, `album.html?id=${encodeURIComponent(a.id)}`, a.cover, a.title, `<span class="rank-row__meta">${escapeHTML(a.artist)}, ${plural(a.listens, 'escuta')}</span>`)
+      ).join('') || emptyNote(`Sem escutas registradas em ${year}.`);
+      document.getElementById('top-artists').innerHTML = (s.topArtists || []).map((a, i) =>
+        rankRow(i, `search.html?q=${encodeURIComponent(a.name)}&type=artists`, a.image, a.name, `<span class="rank-row__meta">${plural(a.albums, 'álbum', 'álbuns')}, ${plural(a.listens, 'escuta')}</span>`, true)
+      ).join('') || emptyNote(`Sem artistas em ${year}.`);
+      document.getElementById('top-rated').innerHTML = (s.topRated || []).map((a, i) =>
+        rankRow(i, `album.html?id=${encodeURIComponent(a.id)}`, a.cover, a.title, renderStars(Number(a.rating || 0)))
+      ).join('') || emptyNote(`Você ainda não avaliou álbuns em ${year}.`);
     } catch (error) {
       if (id !== requestId) return;
       setRecap(null, 'Imagem indisponível.');
@@ -125,6 +138,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await load();
 });
+
+function statCard(value, label) {
+  return `<div class="card stat-card"><div class="stat-card__value">${value}</div><div class="stat-card__label">${label}</div></div>`;
+}
+
+function genreBar(genre) {
+  const pct = Math.max(0, Math.min(100, Number(genre.pct || 0)));
+  return `<div class="genre-bar">
+    <div class="genre-bar__label"><span>${escapeHTML(genre.name)}</span><span>${pct}%</span></div>
+    <div class="genre-bar__track" aria-hidden="true"><div class="genre-bar__fill" style="width:${pct}%"></div></div>
+  </div>`;
+}
+
+function rankRow(index, href, image, title, detail, round = false) {
+  return `<a class="rank-row" href="${href}">
+    <span class="rank">${index + 1}</span>
+    <span class="cover${round ? ' cover--round' : ''}"><img src="${escapeHTML(image || '')}" alt=""></span>
+    <span>${escapeHTML(title)}<br>${detail}</span>
+  </a>`;
+}
 
 function createRecapImage(stats, monthNames) {
   const canvas = document.createElement('canvas');
