@@ -805,8 +805,7 @@ function reviewHTML(review, { loggedIn, mine }) {
          <span>Comentários (<span data-comment-count>${Number(review.commentsCount || 0)}</span>)</span>
        </button>
        ${ownerActions}`
-    : `${likersButtonHTML('review', review.id, review.likesCount) || `<span>${plural(0, 'curtida')}</span>`}
-       <span>, ${plural(review.commentsCount || 0, 'comentário')}</span>`;
+    : `${likersButtonHTML('review', review.id, review.likesCount) || `<span>${plural(0, 'curtida')}</span>`}<span>, ${plural(review.commentsCount || 0, 'comentário')}</span>`;
 
   return `<article class="review" id="review-${id}" data-review="${id}">
     <div class="review__avatar">${userLink(review.user, avatarHTML(review.user, 44))}</div>
